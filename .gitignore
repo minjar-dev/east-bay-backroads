@@ -1,0 +1,14 @@
+# Godot
+game/.godot/
+game/*.import
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Data (large raw downloads; regenerate via tools/)
+data/raw/
+*.tif
+*.hgt
+# OS/editor
+.DS_Store
+.vscode/
