@@ -30,6 +30,7 @@ Scaffold only. First milestone: one road end-to-end (fetch → mesh → drive it
 
 ## Roads wishlist
 
+- [ ] Carquinez Scenic Drive + McEwen Road (Crockett → Port Costa → Franklin Canyon) ← M1
 - [ ] Redwood Road (Oakland/Castro Valley)
 - [ ] Grizzly Peak Blvd (Berkeley/Oakland hills)
 - [ ] Mines Road (Livermore → Mt. Hamilton)

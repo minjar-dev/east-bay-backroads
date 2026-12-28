@@ -3,7 +3,7 @@
 Goal: prove the pipeline on a single road before building game systems.
 
 ## Scope
-1. `tools/fetch_road.py` — given a road name + bounding box, query Overpass for
+1. `tools/fetch_road.py` — given road names + bounding box, query Overpass for
    drivable ways, stitch into one ordered centerline, save GeoJSON to `data/`.
    Print: point count, total length (km), bounding box.
 2. `tools/elevate.py` — sample elevation for each centerline point (SRTM tiles or
@@ -16,10 +16,25 @@ Goal: prove the pipeline on a single road before building game systems.
    (VehicleBody3D or simple kinematic), chase camera, drive the road.
 
 ## Definition of done
-- All three scripts run back-to-back on Redwood Road from a clean checkout.
+- All three scripts run back-to-back on the M1 segment from a clean checkout.
 - Length/elevation sanity numbers printed and plausible vs. the real road.
 - Screenshot/video of driving the generated road in Godot.
 - Unit tests for projection + ribbon generation pass.
 
 ## Out of scope for M1
 Terrain mesh, trees/props, guardrails, timing/ghosts, menus, other roads, polish.
+
+## M1 segment (chosen by James, Dec 28, 2026)
+**Carquinez Scenic Drive + McEwen Road**: Crockett (Pomona St, east edge of town)
+→ Port Costa → McEwen Road south to Franklin Canyon Road junction.
+Expected length ~7 mi / ~11 km total (~3.5 mi Scenic Drive + ~3.5 mi McEwen);
+sanity-check fetched length against that, investigate if off by >10%.
+
+Fetch pitfalls specific to this segment:
+- East of Port Costa, Carquinez Scenic Drive becomes the George Miller Trail
+  (closed to cars since 1983 landslides) — exclude trail/path ways; the drivable
+  road ends at the Port Costa gate. Do not stitch through to Martinez.
+- Two road names, one route: stitch Carquinez Scenic Drive + McEwen Road at
+  their junction near Port Costa; verify the join point, don't assume it.
+- Pomona Street through Crockett is urban — start the segment where Pomona
+  becomes Carquinez Scenic Drive at the east edge of town.

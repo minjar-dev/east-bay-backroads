@@ -31,6 +31,6 @@ This file is human-curated. Agents: follow it; suggest edits, don't rewrite it u
   `tools/tests/`. Agents don't grade their own homework — tests are written from the spec.
 
 ## Current milestone
-M1: One road end-to-end. Fetch Redwood Road centerline → elevation profile →
+M1: One road end-to-end. Fetch Carquinez Scenic Drive + McEwen Road centerline (Crockett → Port Costa → Franklin Canyon, ~7 mi) → elevation profile →
 road ribbon mesh in Godot → drive it with a placeholder car.
 Spec: `docs/m1-one-road.md` (write before coding).
