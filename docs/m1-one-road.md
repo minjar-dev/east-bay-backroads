@@ -27,14 +27,20 @@ Terrain mesh, trees/props, guardrails, timing/ghosts, menus, other roads, polish
 ## M1 segment (chosen by James, Dec 28, 2026)
 **Carquinez Scenic Drive + McEwen Road**: Crockett (Pomona St, east edge of town)
 → Port Costa → McEwen Road south to Franklin Canyon Road junction.
-Expected length ~7 mi / ~11 km total (~3.5 mi Scenic Drive + ~3.5 mi McEwen);
+Expected length ~4.5 mi / ~7.3 km total (~2.1 mi Scenic Drive + ~2.4 mi McEwen);
 sanity-check fetched length against that, investigate if off by >10%.
 
 Fetch pitfalls specific to this segment:
 - East of Port Costa, Carquinez Scenic Drive becomes the George Miller Trail
   (closed to cars since 1983 landslides) — exclude trail/path ways; the drivable
   road ends at the Port Costa gate. Do not stitch through to Martinez.
+  Confirmed: OSM maps George Miller Trail east of Port Costa as
+  `highway=path` / `highway=track`, which the drivable-highway filter drops.
+  The drivable Carquinez Scenic Drive + McEwen Road centerline is continuous
+  at their Port Costa junction node (38.04115, -122.19220).
 - Two road names, one route: stitch Carquinez Scenic Drive + McEwen Road at
   their junction near Port Costa; verify the join point, don't assume it.
+  Confirmed: the named ways share an exact OSM node at Port Costa, so graph
+  routing bridges them without fabricating geometry.
 - Pomona Street through Crockett is urban — start the segment where Pomona
   becomes Carquinez Scenic Drive at the east edge of town.
