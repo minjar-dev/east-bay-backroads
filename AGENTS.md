@@ -34,3 +34,15 @@ This file is human-curated. Agents: follow it; suggest edits, don't rewrite it u
 M1: One road end-to-end. Fetch Carquinez Scenic Drive + McEwen Road centerline (Crockett → Port Costa → Franklin Canyon, ~7 mi) → elevation profile →
 road ribbon mesh in Godot → drive it with a placeholder car.
 Spec: `docs/m1-one-road.md` (write before coding).
+
+## Agent roles (one writer per repo)
+- Claude Code: implementation inside this repo. Plan mode first, tests from
+  spec before code, manual approval of edits, small commits, sanity numbers
+  printed and verified before "done".
+- ChatGPT/Astra: design + visual partner only. Produces options (concept
+  frames, palettes, design tradeoffs) in docs/art-bible.md format. Does not
+  write production code for this repo. Picks land in docs/ as specs.
+- Copilot: in-editor autocomplete for hand edits.
+- CC (Muse): life ops, verification, memory, repo docs/scaffolding.
+- Handoff rule: decisions and artifacts travel between tools via docs/;
+  direct code writes do not. Attach context files, don't describe them.
