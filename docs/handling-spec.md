@@ -107,9 +107,8 @@ controller+keyboard, essential audio, instant restart. Deferred:
 multiplayer, traffic, police, story, economy, damage, weather, day/night.
 
 ## Open conflicts to resolve
-- Spec section 16/20 says fixed B3 dusk (Last Light) environment;
-  art bible default preset picked Dec 29 is California Gold. Decide
-  which is the prototype default.
+- RESOLVED Dec 29, 2026: California Gold is the prototype default;
+  Last Light (B3 dusk) is the showcase preset.
 - Full verbatim spec (21 sections) lives in James's ChatGPT session;
   this file is the implementation-facing condensation. Replace with
   verbatim if James exports it.
