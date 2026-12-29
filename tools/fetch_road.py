@@ -1,8 +1,11 @@
 """Fetch a road centerline from OpenStreetMap via the Overpass API.
 
-Step 1 of the M1 pipeline: given road names + a bounding box, query Overpass
-for drivable ways, stitch them into one ordered centerline, save GeoJSON to
-``data/``, and print point count, total length (km) and bounding box.
+Step 1c of the M1 pipeline: fetch ALL drivable ways in a bounding box, build a
+node graph (snapping start/end to the nearest graph node), and run Dijkstra
+shortest path between --start and --end. ``--names`` is an optional route
+preference: matching ways get a cost discount so the route favors the named
+road over parallel streets. Save GeoJSON to ``data/`` and print point count,
+total length (km) and bounding box.
 
 Standard library only (no new dependencies, per AGENTS.md).
 """
@@ -10,6 +13,7 @@ Standard library only (no new dependencies, per AGENTS.md).
 from __future__ import annotations
 
 import argparse
+import heapq
 import json
 import math
 import ssl
@@ -23,28 +27,30 @@ DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 DEFAULT_OUT = Path("data/road_centerline.geojson")
 
 # OSM highway tags considered drivable. Trails/paths (including the closed
-# George Miller Trail east of Port Costa) are excluded so they can never be
-# stitched into the centerline.
+# George Miller Trail east of Port Costa) are excluded.
 DRIVABLE_HIGHWAYS = {
     "motorway", "trunk", "primary", "secondary", "tertiary",
     "residential", "unclassified", "road", "service", "living_street",
 }
 
+# Cost multiplier applied to edges belonging to a way whose name matches
+# ``--names``. < 1.0 makes the router prefer the named road.
+DEFAULT_NAME_DISCOUNT = 0.5
+
+# Reference length for the M1 sanity check (~7 mi / ~11 km).
+REFERENCE_LENGTH_KM = 11.0
+
 EARTH_RADIUS_M = 6_371_000.0
 
 
 def _ssl_context() -> ssl.SSLContext:
-    """SSL context preferring certifi's CA bundle when available.
-
-    certifi is already vendored with this Python; falling back to the default
-    context keeps the script stdlib-only on machines without it.
-    """
+    """SSL context preferring certifi's CA bundle when available."""
     ctx = ssl.create_default_context()
     try:
         import certifi  # type: ignore[import-not-found]
+        ctx.load_verify_locations(cafile=certifi.where())
     except ImportError:
-        return ctx
-    ctx.load_verify_locations(cafile=certifi.where())
+        pass
     return ctx
 
 
@@ -79,24 +85,27 @@ def bounding_box(coords: list[tuple[float, float]]) -> dict[str, float]:
     }
 
 
-def is_drivable(tags: dict[str, str]) -> bool:
-    """True if the OSM way's highway tag denotes a drivable road."""
-    return tags.get("highway") in DRIVABLE_HIGHWAYS
-
-
 def matches_name(tags: dict[str, str], names: list[str]) -> bool:
     """True if the way's OSM name tag matches one of the given names.
 
     Case-insensitive exact match on the ``name`` tag.
     """
+    if not names:
+        return False
     name = tags.get("name", "").strip().lower()
     if not name:
         return False
     return any(name == n.strip().lower() for n in names)
 
 
+def name_discount(tags: dict[str, str], names: list[str],
+                  discount: float = DEFAULT_NAME_DISCOUNT) -> float:
+    """Return the cost multiplier for a way: discounted if it matches a name."""
+    return discount if matches_name(tags, names) else 1.0
+
+
 def build_overpass_query(south: float, west: float, north: float, east: float) -> str:
-    """Build an Overpass QL query for drivable ways in a bounding box."""
+    """Build an Overpass QL query for all drivable ways in a bounding box."""
     return (
         "[out:json][timeout:60];\n"
         f'way["highway"]({south},{west},{north},{east});\n'
@@ -143,173 +152,127 @@ def split_elements(
     return nodes, ways
 
 
-def way_coords(
-    way: dict, nodes: dict[int, tuple[float, float]]
-) -> list[tuple[float, float]] | None:
-    """Resolve a way's node ids to (lat, lon) coords, or None if incomplete."""
-    coords: list[tuple[float, float]] = []
-    for nid in way.get("nodes", []):
-        if nid not in nodes:
-            return None
-        coords.append(nodes[nid])
-    return coords if len(coords) >= 2 else None
+def build_graph(
+    nodes: dict[int, tuple[float, float]],
+    ways: list[dict], names: list[str],
+    discount: float = DEFAULT_NAME_DISCOUNT,
+) -> dict[int, list[tuple[int, float]]]:
+    """Build an undirected weighted adjacency list from OSM ways.
 
+    Nodes are keyed by OSM node id (real intersections share node ids).
+    Each way contributes an edge between consecutive nodes, weighted by the
+    haversine length times the name discount.
 
-def candidate_ways(
-    elements: list[dict], names: list[str]
-) -> tuple[dict[int, tuple[float, float]], list[list[tuple[float, float]]]]:
-    """Return (nodes, list of coordinate polylines) for drivable named ways."""
-    nodes, ways = split_elements(elements)
-    out: list[list[tuple[float, float]]] = []
+    Returns adj mapping node id -> list of (neighbor_id, cost). Isolated
+    nodes (no edges) are included with an empty list.
+    """
+    adj: dict[int, list[tuple[int, float]]] = {nid: [] for nid in nodes}
     for way in ways:
         tags = way.get("tags") or {}
-        if not is_drivable(tags):
+        if tags.get("highway") not in DRIVABLE_HIGHWAYS:
             continue
-        if not matches_name(tags, names):
+        way_nodes = way.get("nodes", [])
+        if len(way_nodes) < 2:
             continue
-        coords = way_coords(way, nodes)
-        if coords:
-            out.append(coords)
-    return nodes, out
+        way_discount = name_discount(tags, names, discount)
+        for a, b in zip(way_nodes, way_nodes[1:]):
+            if a not in nodes or b not in nodes:
+                continue  # node not in this bbox's node set
+            ca = nodes[a]
+            cb = nodes[b]
+            cost = haversine(ca[0], ca[1], cb[0], cb[1]) * way_discount
+            adj[a].append((b, cost))
+            adj[b].append((a, cost))
+    return adj
 
 
-def dist_m(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """Haversine distance between two (lat, lon) points in meters."""
-    return haversine(a[0], a[1], b[0], b[1])
-
-
-def _join(
-    first: list[tuple[float, float]],
-    second: list[tuple[float, float]],
-) -> list[tuple[float, float]]:
-    """Connect ``first``'s end to ``second``'s start.
-
-    Shared join nodes are deduplicated; otherwise a straight segment bridges
-    the gap between the two endpoints.
-    """
-    if first[-1] == second[0]:
-        return first + second[1:]
-    return first + second
-
-
-def _try_merge(
-    a: list[tuple[float, float]], b: list[tuple[float, float]]
-) -> list[tuple[float, float]] | None:
-    """Merge two polylines at an exactly shared endpoint, reversing if needed.
-
-    Returns the merged polyline with the shared join node deduplicated, or
-    None if they don't share an endpoint.
-    """
-    if a[-1] == b[0]:
-        return a + b[1:]
-    if b[-1] == a[0]:
-        return b + a[1:]
-    if a[0] == b[0]:
-        return list(reversed(a)) + b[1:]
-    if a[-1] == b[-1]:
-        return a + list(reversed(b))[1:]
-    return None
-
-
-def _snap_pair(
-    a: list[tuple[float, float]],
-    b: list[tuple[float, float]],
+def snap_point_to_graph(
+    lat: float, lon: float,
+    nodes: dict[int, tuple[float, float]],
+    adj: dict[int, list[tuple[int, float]]],
     tolerance_m: float,
-) -> tuple[float, list[tuple[float, float]]] | None:
-    """Return (distance, merged) for the closest joinable endpoint pair.
+) -> tuple[int | None, float | None]:
+    """Snap a (lat, lon) point to the nearest graph node within tolerance.
 
-    Considers all four endpoint orientations, reversing either polyline as
-    needed. Returns None if no endpoints are within ``tolerance_m``.
+    Returns (node_id, dist_m) or (None, None) if no node is within tolerance.
     """
-    candidates = [
-        (dist_m(a[-1], b[0]), lambda: _join(a, b)),
-        (dist_m(b[-1], a[0]), lambda: _join(b, a)),
-        (dist_m(a[0], b[0]), lambda: _join(list(reversed(a)), b)),
-        (dist_m(a[-1], b[-1]), lambda: _join(a, list(reversed(b)))),
-    ]
-    best = None
-    for d, merge_fn in candidates:
-        if d <= tolerance_m and (best is None or d < best[0]):
-            best = (d, merge_fn())
-    return best
+    best_id: int | None = None
+    best_d: float | None = None
+    for nid, (nlat, nlon) in nodes.items():
+        if nid not in adj:
+            continue  # isolated node, not part of any edge
+        d = haversine(lat, lon, nlat, nlon)
+        if d <= tolerance_m and (best_d is None or d < best_d):
+            best_id = nid
+            best_d = d
+    return best_id, best_d
 
 
-def stitch_ways(
-    way_coords_list: list[list[tuple[float, float]]],
-) -> list[list[tuple[float, float]]]:
-    """Stitch polylines into chains by exactly shared endpoints.
+def dijkstra(
+    start: int, end: int,
+    adj: dict[int, list[tuple[int, float]]],
+) -> tuple[list[int], float] | None:
+    """Shortest path from start to end using Dijkstra.
 
-    Join nodes shared by two ways appear only once in the resulting chain.
+    Returns (path_node_ids, total_cost) or None if unreachable.
     """
-    chains = [list(c) for c in way_coords_list]
-    changed = True
-    while changed:
-        changed = False
-        i = 0
-        while i < len(chains):
-            j = i + 1
-            merged = False
-            while j < len(chains):
-                m = _try_merge(chains[i], chains[j])
-                if m is not None:
-                    chains[i] = m
-                    del chains[j]
-                    changed = True
-                    merged = True
-                    break
-                j += 1
-            if not merged:
-                i += 1
-    return chains
+    if start == end:
+        return [start], 0.0
+    if start not in adj or end not in adj:
+        return None
 
+    dist: dict[int, float] = {start: 0.0}
+    prev: dict[int, int] = {}
+    heap: list[tuple[float, int]] = [(0.0, start)]
+    visited: set[int] = set()
 
-def snap_stitch(
-    chains: list[list[tuple[float, float]]],
-    tolerance_m: float = 20.0,
-) -> tuple[list[list[tuple[float, float]]], int]:
-    """Bridge chains whose endpoints are within ``tolerance_m``.
-
-    OSM ways for a single road often do not share exact node ids at
-    junctions, leaving several connected components. Greedily bridges the
-    closest endpoint pair (inserting a straight segment for the gap) until one
-    chain remains or no endpoints are within tolerance.
-
-    Returns (chains, bridges_made).
-    """
-    chains = [list(c) for c in chains]
-    bridges = 0
-    while len(chains) > 1:
-        best = None  # (distance, i, j, merged)
-        for i in range(len(chains)):
-            for j in range(i + 1, len(chains)):
-                result = _snap_pair(chains[i], chains[j], tolerance_m)
-                if result is not None:
-                    d, merged = result
-                    if best is None or d < best[0]:
-                        best = (d, i, j, merged)
-        if best is None:
+    while heap:
+        d, u = heapq.heappop(heap)
+        if u in visited:
+            continue
+        visited.add(u)
+        if u == end:
             break
-        _, i, j, merged = best
-        chains[i] = merged
-        del chains[j]
-        bridges += 1
-    return chains, bridges
+        for v, w in adj.get(u, []):
+            nd = d + w
+            if nd < dist.get(v, math.inf):
+                dist[v] = nd
+                prev[v] = u
+                heapq.heappush(heap, (nd, v))
+
+    if end not in dist:
+        return None
+
+    path: list[int] = []
+    cur = end
+    while True:
+        path.append(cur)
+        if cur == start:
+            break
+        cur = prev[cur]
+    path.reverse()
+    return path, dist[end]
 
 
-def choose_longest(
-    chains: list[list[tuple[float, float]]],
-) -> tuple[list[tuple[float, float]], list[list[tuple[float, float]]]]:
-    """Return the longest chain (by length, then point count) and the rest."""
-    if not chains:
-        return [], []
-    best = max(chains, key=lambda c: (polyline_length_m(c), len(c)))
-    leftovers = [c for c in chains if c is not best]
-    return best, leftovers
+def path_coords(
+    path: list[int], nodes: dict[int, tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """Convert a node-id path to (lat, lon) coords, deduping repeats."""
+    coords: list[tuple[float, float]] = []
+    for nid in path:
+        c = nodes.get(nid)
+        if c is None:
+            continue
+        if not coords or c != coords[-1]:
+            coords.append(c)
+    return coords
 
 
 def build_feature(
     coords: list[tuple[float, float]],
     names: list[str],
+    start: tuple[float, float],
+    end: tuple[float, float],
     bbox: dict[str, float],
 ) -> dict:
     """Build a GeoJSON FeatureCollection with one LineString centerline."""
@@ -322,27 +285,47 @@ def build_feature(
             "geometry": {"type": "LineString", "coordinates": geojson_coords},
             "properties": {
                 "roads": names,
+                "start": {"lat": start[0], "lon": start[1]},
+                "end": {"lat": end[0], "lon": end[1]},
                 "source": "OpenStreetMap via Overpass API",
                 "attribution": "© OpenStreetMap contributors",
                 "length_km": round(length_km, 3),
                 "point_count": len(coords),
                 "bbox": bbox,
+                "method": "dijkstra",
             },
         }],
     }
 
 
+def parse_coord(text: str) -> tuple[float, float]:
+    """Parse a 'lat,lon' string into (lat, lon)."""
+    parts = [float(p) for p in text.split(",")]
+    if len(parts) != 2:
+        raise ValueError("coord must be lat,lon")
+    return parts[0], parts[1]
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Fetch a road centerline from OpenStreetMap via Overpass.",
+        description="Fetch a road centerline from OpenStreetMap via Overpass "
+                    "using graph routing (Dijkstra).",
     )
     parser.add_argument(
         "--bbox", required=True,
         help="min_lat,min_lon,max_lat,max_lon (Overpass south/west/north/east)",
     )
     parser.add_argument(
-        "--names", required=True,
-        help="comma-separated road name(s) to match (OSM name tag)",
+        "--start", required=True,
+        help="start point as lat,lon (snapped to nearest graph node)",
+    )
+    parser.add_argument(
+        "--end", required=True,
+        help="end point as lat,lon (snapped to nearest graph node)",
+    )
+    parser.add_argument(
+        "--names", default="",
+        help="comma-separated preferred road name(s) (cost discount; optional)",
     )
     parser.add_argument(
         "--out", default=str(DEFAULT_OUT),
@@ -358,8 +341,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--snap-tolerance", type=float, default=20.0,
-        help="max meters between chain endpoints to bridge a junction gap "
-             "(default: 20 m)",
+        help="max meters to snap start/end to a graph node (default: 20 m)",
+    )
+    parser.add_argument(
+        "--name-discount", type=float, default=DEFAULT_NAME_DISCOUNT,
+        help="cost multiplier for ways matching --names (default: 0.5; "
+             "lower = stronger preference for the named road)",
     )
     return parser.parse_args(argv)
 
@@ -379,10 +366,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     south, west, north, east = parts
 
-    names = [n.strip() for n in args.names.split(",") if n.strip()]
-    if not names:
-        print("error: --names must list at least one road", file=sys.stderr)
+    try:
+        start = parse_coord(args.start)
+        end = parse_coord(args.end)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    names = [n.strip() for n in args.names.split(",") if n.strip()]
 
     try:
         elements = fetch_elements(args.overpass_url, south, west, north,
@@ -394,35 +385,57 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: bad Overpass response: {exc}", file=sys.stderr)
         return 1
 
-    _, way_coords_list = candidate_ways(elements, names)
-    if not way_coords_list:
-        print("error: no drivable ways matching the given road names in bbox",
-              file=sys.stderr)
+    nodes, ways = split_elements(elements)
+    if not ways:
+        print("error: no drivable ways found in bbox", file=sys.stderr)
         return 1
 
-    chains = stitch_ways(way_coords_list)
-    chains, bridges = snap_stitch(chains, args.snap_tolerance)
-    if bridges:
-        print(f"info: bridged {bridges} junction gap(s) within "
-              f"{args.snap_tolerance} m", file=sys.stderr)
-    centerline, leftovers = choose_longest(chains)
-    if leftovers:
-        print(f"warning: {len(leftovers)} chain(s) not stitched into the "
-              f"centerline; verify the join point (e.g. Port Costa)",
-              file=sys.stderr)
+    adj = build_graph(nodes, ways, names, args.name_discount)
 
-    bbox = bounding_box(centerline)
-    feature = build_feature(centerline, names, bbox)
+    start_node, start_d = snap_point_to_graph(
+        start[0], start[1], nodes, adj, args.snap_tolerance)
+    end_node, end_d = snap_point_to_graph(
+        end[0], end[1], nodes, adj, args.snap_tolerance)
+    if start_node is None:
+        print(f"error: start {start} is {start_d:.0f} m from the nearest "
+              f"graph node (> {args.snap_tolerance} m tolerance)",
+              file=sys.stderr)
+        return 1
+    if end_node is None:
+        print(f"error: end {end} is {end_d:.0f} m from the nearest graph "
+              f"node (> {args.snap_tolerance} m tolerance)", file=sys.stderr)
+        return 1
+
+    result = dijkstra(start_node, end_node, adj)
+    if result is None:
+        print(f"error: no drivable route from {start} (node {start_node}) "
+              f"to {end} (node {end_node}) in graph", file=sys.stderr)
+        return 1
+
+    path, _cost = result
+    coords = path_coords(path, nodes)
+    if len(coords) < 2:
+        print("error: resolved route has fewer than two points", file=sys.stderr)
+        return 1
+
+    bbox = bounding_box(coords)
+    feature = build_feature(coords, names, start, end, bbox)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(feature, indent=2) + "\n", encoding="utf-8")
 
-    length_km = polyline_length_m(centerline) / 1000.0
-    print(f"points: {len(centerline)}")
+    length_km = polyline_length_m(coords) / 1000.0
+    print(f"points: {len(coords)}")
     print(f"length: {length_km:.3f} km")
     print(f"bbox: min_lat={bbox['min_lat']:.6f} min_lon={bbox['min_lon']:.6f} "
           f"max_lat={bbox['max_lat']:.6f} max_lon={bbox['max_lon']:.6f}")
+    print(f"start node {start_node} ({start_d:.0f} m), "
+          f"end node {end_node} ({end_d:.0f} m)")
+    if abs(length_km - REFERENCE_LENGTH_KM) / REFERENCE_LENGTH_KM > 0.10:
+        print(f"warning: length {length_km:.3f} km deviates >10% from the "
+              f"~{REFERENCE_LENGTH_KM} km expectation; investigate",
+              file=sys.stderr)
     print(f"wrote {out_path}")
     return 0
 

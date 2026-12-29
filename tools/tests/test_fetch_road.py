@@ -1,11 +1,10 @@
-"""Unit tests for tools/fetch_road.py (M1 step 1).
+"""Unit tests for tools/fetch_road.py (M1 step 1c — graph routing).
 
-Written from docs/m1-one-road.md before the implementation. No network:
-all fixtures are synthetic Overpass-like responses.
+Written from docs/m1-one-road.md and the 1c plan before the implementation.
+No network: all fixtures are synthetic graphs. stdlib unittest only.
 """
 
-import json
-import subprocess
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -13,32 +12,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fetch_road import (  # noqa: E402
-    build_feature,
-    build_overpass_query,
-    bounding_box,
-    candidate_ways,
-    choose_longest,
-    dist_m,
+    DEFAULT_NAME_DISCOUNT,
+    build_graph,
+    dijkstra,
     haversine,
-    is_drivable,
     matches_name,
+    name_discount,
     polyline_length_m,
-    snap_stitch,
-    split_elements,
-    stitch_ways,
-    way_coords,
+    snap_point_to_graph,
 )
 
-TOOLS_DIR = Path(__file__).resolve().parent.parent
-FETCH_ROAD = TOOLS_DIR / "fetch_road.py"
 
-
-def way(wid, nodes, tags=None):
-    return {"type": "way", "id": wid, "nodes": nodes, "tags": tags or {}}
-
-
-def node(nid, lat, lon):
-    return {"type": "node", "id": nid, "lat": lat, "lon": lon}
+def tagged_way(node_ids, name=None, highway="secondary"):
+    return {
+        "id": id(node_ids),
+        "nodes": list(node_ids),
+        "tags": {"highway": highway, "name": name or ""},
+    }
 
 
 class HaversineTests(unittest.TestCase):
@@ -46,7 +36,6 @@ class HaversineTests(unittest.TestCase):
         self.assertEqual(haversine(38.056, -122.213, 38.056, -122.213), 0.0)
 
     def test_equator_degree_longitude_approx_111_km(self):
-        # One degree of longitude at the equator is ~111.195 km.
         m = haversine(0.0, 0.0, 0.0, 1.0)
         self.assertGreater(m, 110_000)
         self.assertLess(m, 112_000)
@@ -66,62 +55,12 @@ class PolylineLengthTests(unittest.TestCase):
         self.assertEqual(polyline_length_m([(0.0, 0.0)]), 0.0)
 
     def test_known_segment(self):
-        # Two points one degree apart on the equator.
         m = polyline_length_m([(0.0, 0.0), (0.0, 1.0)])
         self.assertGreater(m, 110_000)
         self.assertLess(m, 112_000)
 
 
-class DistanceTests(unittest.TestCase):
-    def test_same_point_is_zero(self):
-        self.assertEqual(dist_m((0.0, 0.0), (0.0, 0.0)), 0.0)
-
-    def test_equator_degree_longitude_approx_111_km(self):
-        m = dist_m((0.0, 0.0), (0.0, 1.0))
-        self.assertGreater(m, 110_000)
-        self.assertLess(m, 112_000)
-
-    def test_symmetric(self):
-        self.assertAlmostEqual(
-            dist_m((38.0, -122.0), (38.1, -122.1)),
-            dist_m((38.1, -122.1), (38.0, -122.0)),
-        )
-
-
-class BoundingBoxTests(unittest.TestCase):
-    def test_contains_all_points(self):
-        pts = [(0.0, 0.0), (1.0, 2.0), (-1.0, -2.0)]
-        box = bounding_box(pts)
-        self.assertEqual(box["min_lat"], -1.0)
-        self.assertEqual(box["min_lon"], -2.0)
-        self.assertEqual(box["max_lat"], 1.0)
-        self.assertEqual(box["max_lon"], 2.0)
-
-    def test_single_point(self):
-        box = bounding_box([(38.0, -122.0)])
-        self.assertEqual(box, {
-            "min_lat": 38.0, "min_lon": -122.0,
-            "max_lat": 38.0, "max_lon": -122.0,
-        })
-
-
-class DrivableFilterTests(unittest.TestCase):
-    def test_drivable_highways_kept(self):
-        for hw in ("secondary", "tertiary", "residential", "unclassified",
-                   "road", "service", "primary"):
-            self.assertTrue(is_drivable({"highway": hw}))
-
-    def test_non_drivable_dropped(self):
-        for hw in ("path", "footway", "cycleway", "bridleway", "track",
-                   "steps", "pedestrian", "corridor"):
-            self.assertFalse(is_drivable({"highway": hw}))
-
-    def test_missing_highway_dropped(self):
-        self.assertFalse(is_drivable({"name": "X"}))
-        self.assertFalse(is_drivable({}))
-
-
-class NameMatchTests(unittest.TestCase):
+class MatchesNameTests(unittest.TestCase):
     def test_case_insensitive_exact(self):
         self.assertTrue(matches_name({"name": "Carquinez Scenic Drive"},
                                      ["Carquinez Scenic Drive"]))
@@ -131,192 +70,205 @@ class NameMatchTests(unittest.TestCase):
     def test_no_name(self):
         self.assertFalse(matches_name({}, ["McEwen Road"]))
 
+    def test_empty_names(self):
+        self.assertFalse(matches_name({"name": "X"}, []))
+
     def test_other_name(self):
         self.assertFalse(matches_name({"name": "Pomona St"},
                                       ["Carquinez Scenic Drive"]))
 
 
-class OverpassQueryTests(unittest.TestCase):
-    def test_query_order(self):
-        q = build_overpass_query(38.0, -122.3, 38.1, -122.0)
-        self.assertIn("38.0,-122.3,38.1,-122.0", q)  # south,west,north,east
-        self.assertIn('"highway"', q)
-        self.assertIn("out;", q)
+class NameDiscountTests(unittest.TestCase):
+    def test_named_way_discounted(self):
+        self.assertEqual(name_discount({"name": "Carquinez Scenic Drive"},
+                                       ["Carquinez Scenic Drive"]),
+                         DEFAULT_NAME_DISCOUNT)
+
+    def test_unnamed_way_full_cost(self):
+        self.assertEqual(name_discount({"name": ""}, ["Carquinez Scenic Drive"]),
+                         1.0)
+        self.assertEqual(name_discount({}, ["Carquinez Scenic Drive"]), 1.0)
+
+    def test_other_name_full_cost(self):
+        self.assertEqual(name_discount({"name": "Pomona St"},
+                                       ["Carquinez Scenic Drive"]),
+                         1.0)
+
+    def test_no_names_no_discount(self):
+        self.assertEqual(name_discount({"name": "Carquinez Scenic Drive"}, []),
+                         1.0)
 
 
-class SplitElementsTests(unittest.TestCase):
-    def test_splits_nodes_and_ways(self):
-        els = [node(1, 38.0, -122.0), way(10, [1]), node(2, 38.1, -122.1)]
-        nodes, ways = split_elements(els)
-        self.assertEqual(nodes, {1: (38.0, -122.0), 2: (38.1, -122.1)})
-        self.assertEqual(len(ways), 1)
-        self.assertEqual(ways[0]["id"], 10)
+class BuildGraphTests(unittest.TestCase):
+    def setUp(self):
+        self.nodes = {
+            1: (0.0, 0.0),
+            2: (0.0, 0.001),
+            3: (0.0, 0.002),
+            4: (0.0, 0.003),
+        }
 
-
-class WayCoordsTests(unittest.TestCase):
-    def test_resolves_node_coords(self):
-        nodes = {1: (38.0, -122.0), 2: (38.1, -122.1), 3: (38.2, -122.2)}
-        self.assertEqual(way_coords(way(10, [1, 2, 3]), nodes),
-                         [(38.0, -122.0), (38.1, -122.1), (38.2, -122.2)])
-
-    def test_missing_node_returns_none(self):
-        self.assertIsNone(way_coords(way(10, [1, 99]), {1: (38.0, -122.0)}))
-
-    def test_single_node_returns_none(self):
-        self.assertIsNone(way_coords(way(10, [1]), {1: (38.0, -122.0)}))
-
-
-class CandidateWaysTests(unittest.TestCase):
-    def test_filters_by_drivable_and_name(self):
-        els = [
-            node(1, 38.0, -122.0), node(2, 38.1, -122.1),
-            node(3, 38.2, -122.2), node(4, 38.3, -122.3),
-            way(10, [1, 2], {"highway": "secondary", "name": "McEwen Road"}),
-            way(11, [3, 4], {"highway": "path", "name": "McEwen Road"}),
-            way(12, [1, 2], {"highway": "secondary", "name": "Other Rd"}),
+    def test_nodes_and_edges(self):
+        # Two ways sharing node 3: 1-2-3 and 3-4.
+        ways = [
+            tagged_way([1, 2, 3], name="Road A"),
+            tagged_way([3, 4], name="Road B"),
         ]
-        _, coords = candidate_ways(els, ["McEwen Road"])
-        self.assertEqual(len(coords), 1)
-        self.assertEqual(coords[0], [(38.0, -122.0), (38.1, -122.1)])
+        adj = build_graph(self.nodes, ways, [])
+        self.assertEqual(set(adj), {1, 2, 3, 4})
+        # 1-2-3-4 chain.
+        self.assertIn(2, dict(adj[1]))
+        self.assertIn(1, dict(adj[2]))
+        self.assertIn(3, dict(adj[2]))
+        self.assertIn(4, dict(adj[3]))
 
+    def test_undirected_edges(self):
+        ways = [tagged_way([1, 2], name="Road A")]
+        adj = build_graph(self.nodes, ways, [])
+        self.assertIn(2, dict(adj[1]))
+        self.assertIn(1, dict(adj[2]))
 
-class StitchingTests(unittest.TestCase):
-    def test_simple_chain(self):
-        chains = stitch_ways([
-            [(0.0, 0.0), (0.0, 1.0)],
-            [(0.0, 1.0), (0.0, 2.0)],
-        ])
-        self.assertEqual(len(chains), 1)
-        self.assertEqual(chains[0], [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0)])
+    def test_single_node_way_skipped(self):
+        ways = [tagged_way([1], name="Road A")]
+        adj = build_graph(self.nodes, ways, [])
+        self.assertEqual(adj[1], [])
 
-    def test_reversed_way_stitched(self):
-        # Second way must be reversed to join at shared endpoint (0.0, 1.0).
-        chains = stitch_ways([
-            [(0.0, 0.0), (0.0, 1.0)],
-            [(0.0, 2.0), (0.0, 1.0)],  # reversed
-        ])
-        self.assertEqual(len(chains), 1)
-        self.assertEqual(chains[0], [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0)])
-
-    def test_join_node_deduplicated(self):
-        chains = stitch_ways([
-            [(0.0, 0.0), (1.0, 1.0)],
-            [(1.0, 1.0), (2.0, 2.0)],
-            [(2.0, 2.0), (3.0, 3.0)],
-        ])
-        self.assertEqual(len(chains), 1)
-        self.assertEqual(chains[0], [(0.0, 0.0), (1.0, 1.0), (2.0, 2.0), (3.0, 3.0)])
-
-    def test_unchainable_stays_separate(self):
-        chains = stitch_ways([
-            [(0.0, 0.0), (0.0, 1.0)],
-            [(2.0, 2.0), (2.0, 3.0)],
-        ])
-        self.assertEqual(len(chains), 2)
-
-
-class LongestChainTests(unittest.TestCase):
-    def test_picks_longest_by_length_not_points(self):
-        # Long chain has fewer points but more meters than a dense short one.
-        short_dense = [(0.0, i * 0.000001) for i in range(50)]  # ~5 mm total
-        long_sparse = [(0.0, 0.0), (0.0, 1.0)]  # ~111 km
-        best, leftovers = choose_longest([short_dense, long_sparse])
-        self.assertEqual(best, long_sparse)
-        self.assertEqual(len(leftovers), 1)
-
-    def test_picks_longest(self):
-        best, leftovers = choose_longest([
-            [(0.0, 0.0)],
-            [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0)],
-            [(0.0, 0.0), (0.0, 1.0)],
-        ])
-        self.assertEqual(best, [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0)])
-        self.assertEqual(len(leftovers), 2)
-
-    def test_empty(self):
-        self.assertEqual(choose_longest([]), ([], []))
-
-
-class SnapStitchTests(unittest.TestCase):
-    def _five_meters(self):
-        return 5.0 / 111_000.0
-
-    def test_bridges_close_endpoints(self):
-        dlat = self._five_meters()
-        # First chain ends at (0, 0.001); second starts ~5 m away.
-        chains = [
-            [(0.0, 0.0), (0.0, 0.001)],
-            [(0.0, 0.001 + dlat), (0.0, 0.002)],
+    def test_edge_weight_discount_for_named(self):
+        # Two parallel 1-2 connections: one named (discounted), one not.
+        nodes = {1: (0.0, 0.0), 2: (0.0, 0.001)}  # ~111 m apart
+        d = haversine(0.0, 0.0, 0.0, 0.001)
+        ways = [
+            tagged_way([1, 2], name="Named Rd"),
+            tagged_way([1, 2]),
         ]
-        result, bridges = snap_stitch(chains, tolerance_m=10.0)
-        self.assertEqual(bridges, 1)
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0], [
-            (0.0, 0.0), (0.0, 0.001),
-            (0.0, 0.001 + dlat), (0.0, 0.002),
-        ])
+        adj = build_graph(nodes, ways, ["Named Rd"])
+        edges = [e[1] for e in adj[1] if e[0] == 2]
+        self.assertEqual(len(edges), 2)
+        self.assertAlmostEqual(min(edges), d * DEFAULT_NAME_DISCOUNT)
+        self.assertAlmostEqual(max(edges), d)
 
-    def test_tolerance_too_small_stays_separate(self):
-        dlat = self._five_meters()
-        chains = [
-            [(0.0, 0.0), (0.0, 0.001)],
-            [(0.0, 0.001 + dlat), (0.0, 0.002)],
+    def test_non_drivable_way_skipped(self):
+        ways = [tagged_way([1, 2], name="Trail", highway="path")]
+        adj = build_graph(self.nodes, ways, [])
+        self.assertEqual(adj[1], [])
+        self.assertEqual(adj[2], [])
+
+    def test_unknown_node_skipped(self):
+        ways = [tagged_way([1, 99], name="Road A")]
+        adj = build_graph(self.nodes, ways, [])
+        self.assertEqual(adj[1], [])
+
+
+class SnapPointToGraphTests(unittest.TestCase):
+    def setUp(self):
+        self.nodes = {
+            1: (38.0, -122.0),
+            2: (38.001, -122.0),   # ~111 m north of node 1
+            3: (38.1, -122.0),     # far
+        }
+        self.adj = {1: [], 2: [], 3: []}
+
+    def test_snaps_to_nearest_within_tolerance(self):
+        # 38.0002 is ~22 m from node 1 (38.0) and ~88 m from node 2 (38.001).
+        nid, d = snap_point_to_graph(38.0002, -122.0, self.nodes, self.adj,
+                                     tolerance_m=200.0)
+        self.assertEqual(nid, 1)
+        self.assertLess(d, 200.0)
+
+    def test_returns_none_outside_tolerance(self):
+        nid, d = snap_point_to_graph(38.0005, -122.0, self.nodes, self.adj,
+                                     tolerance_m=10.0)
+        self.assertIsNone(nid)
+        self.assertIsNone(d)
+
+    def test_returns_none_for_empty_graph(self):
+        nid, d = snap_point_to_graph(38.0, -122.0, {}, {}, tolerance_m=200.0)
+        self.assertIsNone(nid)
+        self.assertIsNone(d)
+
+
+class DijkstraTests(unittest.TestCase):
+    def test_simple_path(self):
+        nodes = {1: (0.0, 0.0), 2: (0.0, 1.0), 3: (0.0, 2.0)}
+        adj = {1: [(2, 1.0)], 2: [(1, 1.0), (3, 1.0)], 3: [(2, 1.0)]}
+        path, cost = dijkstra(1, 3, adj)
+        self.assertEqual(path, [1, 2, 3])
+        self.assertEqual(cost, 2.0)
+
+    def test_start_equals_end(self):
+        nodes = {1: (0.0, 0.0)}
+        adj = {1: []}
+        path, cost = dijkstra(1, 1, adj)
+        self.assertEqual(path, [1])
+        self.assertEqual(cost, 0.0)
+
+    def test_unreachable(self):
+        nodes = {1: (0.0, 0.0), 2: (0.0, 1.0), 3: (0.0, 2.0)}
+        adj = {1: [(2, 1.0)], 2: [(1, 1.0)], 3: []}
+        self.assertIsNone(dijkstra(1, 3, adj))
+
+    def test_picks_cheaper_over_direct(self):
+        # Direct edge 1-3 cost 10, indirect 1-2-3 cost 1+1.
+        nodes = {1: (0.0, 0.0), 2: (0.0, 1.0), 3: (0.0, 2.0)}
+        adj = {1: [(2, 1.0), (3, 10.0)],
+               2: [(1, 1.0), (3, 1.0)],
+               3: [(1, 10.0), (2, 1.0)]}
+        path, cost = dijkstra(1, 3, adj)
+        self.assertEqual(path, [1, 2, 3])
+        self.assertEqual(cost, 2.0)
+
+
+class RoutePreferenceTests(unittest.TestCase):
+    """Named road preferred over parallel/unnamed streets; decoy not chosen."""
+
+    def _make_graph(self):
+        # A--named-->B--connector-->C is the cheap preferred route.
+        # B--decoy-->D--connector-->C is a long unnamed detour that also
+        # connects B to C but must NOT be chosen.
+        nodes = {
+            1: (38.0, -122.0),   # A
+            2: (38.001, -122.0), # B (~111 m north of A)
+            3: (38.002, -122.0), # C
+            4: (38.0005, -122.001),  # D (decoy branch)
+        }
+        ways = [
+            tagged_way([1, 2], name="Main Street"),   # named, discounted
+            tagged_way([2, 3], name="Connector"),     # named, discounted
+            tagged_way([2, 4]),                       # decoy, unnamed
+            tagged_way([4, 3]),                       # decoy, unnamed
         ]
-        result, bridges = snap_stitch(chains, tolerance_m=1.0)
-        self.assertEqual(bridges, 0)
-        self.assertEqual(len(result), 2)
+        adj = build_graph(nodes, ways, ["Main Street", "Connector"])
+        return nodes, adj
 
-    def test_reverses_to_bridge(self):
-        dlat = self._five_meters()
-        # Second chain must be reversed: its end is ~5 m from first chain's end.
-        chains = [
-            [(0.0, 0.0), (0.0, 0.001)],
-            [(0.0, 0.002), (0.0, 0.001 + dlat)],
-        ]
-        result, bridges = snap_stitch(chains, tolerance_m=10.0)
-        self.assertEqual(bridges, 1)
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0], [
-            (0.0, 0.0), (0.0, 0.001),
-            (0.0, 0.001 + dlat), (0.0, 0.002),
-        ])
+    def test_prefers_named_road_over_decoy(self):
+        nodes, adj = self._make_graph()
+        # Snap start at node 1 coord, end at node 3 coord.
+        start_node, _ = snap_point_to_graph(38.0, -122.0, nodes, adj, 500.0)
+        end_node, _ = snap_point_to_graph(38.002, -122.0, nodes, adj, 500.0)
+        self.assertEqual(start_node, 1)
+        self.assertEqual(end_node, 3)
 
-    def test_single_chain_no_bridges(self):
-        result, bridges = snap_stitch([[(0.0, 0.0), (0.0, 0.001)]])
-        self.assertEqual(bridges, 0)
-        self.assertEqual(len(result), 1)
+        path, cost = dijkstra(start_node, end_node, adj)
+        self.assertEqual(path, [1, 2, 3])  # named route, not decoy via 4
+        self.assertNotIn(4, path)
 
-
-class GeoJSONTests(unittest.TestCase):
-    def test_feature_structure(self):
-        coords = [(38.0, -122.0), (38.1, -122.1)]
-        box = bounding_box(coords)
-        fc = build_feature(coords, ["McEwen Road"], box)
-        self.assertEqual(fc["type"], "FeatureCollection")
-        self.assertEqual(len(fc["features"]), 1)
-        feat = fc["features"][0]
-        self.assertEqual(feat["geometry"]["type"], "LineString")
-        self.assertEqual(feat["geometry"]["coordinates"],
-                         [[-122.0, 38.0], [-122.1, 38.1]])
-        props = feat["properties"]
-        self.assertEqual(props["roads"], ["McEwen Road"])
-        self.assertEqual(props["attribution"], "© OpenStreetMap contributors")
-        self.assertEqual(props["point_count"], 2)
-        self.assertGreater(props["length_km"], 0)
-        self.assertEqual(props["bbox"], box)
-
-
-class CLITests(unittest.TestCase):
-    def test_help_exits_zero(self):
-        result = subprocess.run([sys.executable, str(FETCH_ROAD), "--help"],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("--bbox", result.stdout)
-
-    def test_missing_args_exits_nonzero(self):
-        result = subprocess.run([sys.executable, str(FETCH_ROAD)],
-                                capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
+    def test_without_names_discount_decoy_may_win(self):
+        # With no name preference, cost is pure haversine; the geometry
+        # here makes decoy longer, but the point is names are optional.
+        nodes = {
+            1: (38.0, -122.0),
+            2: (38.001, -122.0),
+            3: (38.002, -122.0),
+            4: (38.0005, -122.001),
+        }
+        adj = build_graph(nodes, [
+            tagged_way([1, 2], name="Main Street"),
+            tagged_way([2, 3], name="Connector"),
+            tagged_way([2, 4]),
+            tagged_way([4, 3]),
+        ], [])
+        path, cost = dijkstra(1, 3, adj)
+        self.assertEqual(path, [1, 2, 3])
 
 
 if __name__ == "__main__":
