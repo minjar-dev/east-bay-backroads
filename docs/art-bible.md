@@ -15,10 +15,13 @@ beautiful, a little lonely."]_ James to write.
 - Each road gets: 3-5 photos, 1 picked concept frame, palette swatches
 
 ## Palette & lighting
-- Time-of-day presets: dawn / midday / golden hour / dusk (pick 1 default)
+- Time-of-day presets (picked Dec 29, 2026, Astra lighting studies in docs/art/concepts/carquinez/):
+  California Gold = default, Marine Layer = fog variant, Last Light = dusk variant
 - Sky: Godot procedural sky + directional sun + fog; no skybox textures in M1-M3
 - Palette per road: dominant terrain, road, vegetation, accent colors (hex)
-- TODO: Carquinez palette from reference photos
+- Carquinez palettes (Dec 29, 2026): California Gold grass #EBA347 road #503932 oak #38301A water #385562 sun #FFDB91;
+  Marine Layer grass #928970 road #505B69 oak #293A32 water #A0ADBB fog #E2E3E7;
+  Last Light grass #604054 road #302748 oak #100F21 sky #54478A glow #FF936E
 
 ## Environment construction (data-driven, not hand-placed)
 - Terrain: DEM heightmap (SRTM now, USGS 10 m later), splatmap shader —
