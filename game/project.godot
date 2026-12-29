@@ -1,0 +1,9 @@
+engine_name = "East Bay Backroads"
+config/name = "East Bay Backroads"
+application/config/name = "East Bay Backroads"
+application/config/icon = "res://icon.png"
+render/quality/driver/driver_name = "gl_compatibility"
+window/size/viewport_width = 1280
+window/size/viewport_height = 720
+window/title = "East Bay Backroads"
+main_scene = "res://scenes/main.tscn"
