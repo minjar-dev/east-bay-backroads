@@ -9,6 +9,9 @@ const GRASS_COLOR: Color = Color(0.922, 0.639, 0.278)  # #EBA347
 const ROAD_COLOR: Color = Color(0.314, 0.224, 0.196, 1.0)  # #503932
 const SUN_COLOR: Color = Color(1.0, 0.859, 0.569)  # #FFDB91
 
+# Palette preview for S1 comparisons. Sky banding and sun angle belong to S2.
+var last_light := "--last-light" in OS.get_cmdline_user_args()
+
 func _ready() -> void:
 	_build_ground()
 	_load_road()
@@ -19,6 +22,8 @@ func _ready() -> void:
 		roadside.name = "Roadside"
 		add_child(roadside)
 		roadside.build($car, use_cel_shader)
+		if last_light:
+			roadside.material.set_shader_parameter("last_light", true)
 	if "--chassis" in OS.get_cmdline_user_args() and not get_tree().has_meta("return_to_arcade"):
 		_start_chassis()
 
@@ -38,7 +43,7 @@ func _build_ground() -> void:
 	var terrain_shader: ShaderMaterial = ShaderMaterial.new()
 	terrain_shader.shader = load("res://assets/terrain.gdshader")
 	terrain_shader.set_shader_parameter("cel", use_cel_shader)
-	terrain_shader.set_shader_parameter("grass_color", GRASS_COLOR)
+	terrain_shader.set_shader_parameter("grass_color", Color("604054") if last_light else GRASS_COLOR)
 	terrain_shader.set_shader_parameter("rock_color", Color(0.357, 0.290, 0.212))  # #5B4A36
 
 	_apply_material_to_meshes(terrain_instance, terrain_shader)
@@ -55,7 +60,7 @@ func _load_road() -> void:
 	var road_shader := ShaderMaterial.new()
 	road_shader.shader = load("res://assets/road_asphalt.gdshader")
 	road_shader.set_shader_parameter("cel", use_cel_shader)
-	road_shader.set_shader_parameter("base_color", ROAD_COLOR)
+	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
 
@@ -102,23 +107,25 @@ func _add_environment() -> void:
 
 	var sky := Sky.new()
 	var palette := ProceduralSkyMaterial.new()
-	palette.sky_top_color = Color("659bd8")
-	palette.sky_horizon_color = Color("ffdeb9")
+	palette.sky_top_color = Color("54478a") if last_light else Color("659bd8")
+	palette.sky_horizon_color = Color("ff936e") if last_light else Color("ffdeb9")
 	palette.ground_horizon_color = palette.sky_horizon_color
-	palette.sky_curve = 0.12
+	palette.sky_curve = 0.68 if last_light else 0.12
 	sky.sky_material = palette
 	environment.sky = sky
 
 	# Warm linear fog matched to ~7 km road length.
 	environment.fog_enabled = true
+	if last_light:
+		environment.fog_sky_affect = 0.15
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color(0.95, 0.85, 0.70)
+	environment.fog_light_color = Color("54478a") if last_light else Color(0.95, 0.85, 0.70)
 	environment.fog_depth_begin = 200.0
 	environment.fog_depth_end = 2600.0
 	environment.fog_density = 1.0
 
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("ede5ff")
+	environment.ambient_light_color = Color("594afa") if use_cel_shader else Color("ede5ff")
 	environment.ambient_light_energy = 0.50
 
 	env.environment = environment
@@ -126,7 +133,7 @@ func _add_environment() -> void:
 	# Directional sun light.
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.name = "sun"
-	sun.light_color = SUN_COLOR
+	sun.light_color = Color("ff936e") if last_light else SUN_COLOR
 	sun.light_energy = 0.86
 	sun.shadow_enabled = true
 	# Avoid resubmitting the entire terrain for each shadow cascade.
