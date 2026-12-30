@@ -1,7 +1,7 @@
 # M3 driving inputs
 
 Implementation and acceptance plan for the [handling spec](handling-spec.md).
-Apply the same controls to arcade and the F3 chassis. Preserve F3's positive-left
+Apply the same controls to arcade and the default chassis. Preserve the positive-left
 sign convention. Show applied steering percentage separately from road-wheel degrees.
 
 | Action | Keyboard | Controller |
@@ -32,12 +32,12 @@ Keep handbrake independent so it can be used under throttle.
 4. Rescale RT above 0.03 and raise to 1.3. Open/close in 0.08/0.05 s per unit.
    Keep the 0.45 s keyboard throttle ramp. Use linear LT above a rescaled 0.03
    deadzone. Combine duplicate brake sources by maximum, clamped to 100%.
-5. In arcade, brake toward zero. In F3, supply wheel torque through the tire
+5. In arcade, brake toward zero. In chassis mode, supply wheel torque through the tire
    substeps for provisional 40/60 AWD and 65/35 service braking. Limit braking
    torque to oppose spin without reversing it. Apply handbrake only at the rear.
-   The current F3 chassis has no drive torque. Verify actual motion under RT.
+   Verify actual motion under RT with the provisional wheel torque.
 6. Display post-curve, post-ramp throttle, service brake and signed steer in
-   percent, plus separate reverse and handbrake indicators. Keep F3 wheel telemetry.
+   percent, plus separate reverse and handbrake indicators. Keep chassis wheel telemetry.
 
 ## Acceptance fixtures
 

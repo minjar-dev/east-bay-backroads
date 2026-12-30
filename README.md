@@ -63,14 +63,19 @@ To back up, brake to a stop, release the brake, then hold reverse.
 The HUD shows the applied throttle, brake and steering percentages.
 Positive steering means left.
 
-**Arcade** is the default. Press **F3** while driving to try the experimental
-AWD chassis at your current speed. Allow a moment for collision meshes to
-build. From the starting line, F3 places the car on the first long straight.
-You can also launch there with `godot --path game -- --chassis`.
+You start in **Chassis · Gold** on the first long straight. **R** resets
+the chassis to its starting pose and **T** spins the wheels.
 
-In the chassis preview, **R** resets to where you entered the preview,
-**T** spins the wheels, and **F3** restarts in arcade. The handbrake acts
-on the rear wheels in the preview and slows the whole car in arcade.
+- **F3** restarts in arcade at the route origin. Press it again to enter
+  the AWD chassis at driving speed, or on the first straight if still at
+  the origin. The handbrake acts on the rear wheels in chassis mode and
+  slows the whole car in arcade.
+- **F4** switches between California Gold and Last Light as you drive.
+  Your palette carries over when you switch cars.
+
+For a different start, run `godot --path game -- --arcade` or
+`godot --path game -- --last-light`. Combine either drive flag
+(`--chassis` or `--arcade`) with `--last-light` for dusk.
 
 ## Checks
 
@@ -79,6 +84,7 @@ assets, run the Godot smoke test to check the meshes, camera and acceleration.
 
 ```powershell
 python -m unittest discover -s tools/tests
+godot --headless --path game --fixed-fps 60 --script tests/test_launch.gd
 godot --headless --path game --script ../tools/tests/drive_smoke.gd
 ```
 

@@ -15,6 +15,7 @@ func run() -> void:
 		quit(1)
 		return
 	var world := preload("res://scenes/main.tscn").instantiate()
+	world.start_arcade = true
 	root.add_child(world)
 	var car := world.get_node("car") as CharacterBody3D
 	car.set_physics_process(false)
@@ -51,7 +52,10 @@ func run() -> void:
 				if pixel.b > pixel.g and pixel.v < 0.18 and plain.get_pixel(x,y).v > pixel.v + 0.05:
 					ink += 1
 		print(group, " dark ink pixels ", ink)
-		failed = failed or ink < 100
+		# At this fixed 720p view the old 2/1 px passes covered ~1,050/7,200
+		# pixels. Require a visible increase even with driver variation.
+		var minimum := 1500 if group == "car" else 10000
+		failed = failed or ink < minimum
 		for j in materials.size():
 			materials[j].next_pass = passes[j]
 	# No direct sun. The road under the chase camera must retain a violet fill.
