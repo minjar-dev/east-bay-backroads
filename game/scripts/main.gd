@@ -1,5 +1,6 @@
 extends Node3D
 
+const ArcadeCar := preload("res://scripts/car.gd")
 @export var use_cel_shader: bool = true
 @export var show_roadside: bool = true
 
@@ -18,6 +19,8 @@ func _ready() -> void:
 		roadside.name = "Roadside"
 		add_child(roadside)
 		roadside.build($car, use_cel_shader)
+	if "--chassis" in OS.get_cmdline_user_args() and not get_tree().has_meta("return_to_arcade"):
+		_start_chassis()
 
 func _build_ground() -> void:
 	# Terrain mesh built from SRTM DEM (tools/build_terrain.py). Replaces the
@@ -128,3 +131,34 @@ func _add_environment() -> void:
 	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(-28, -45, 0)
 	add_child(sun)
+
+# Switch at the current driving position so any stretch can be tested.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		if $car is RigidBody3D:
+			get_tree().set_meta("return_to_arcade", true)
+			get_tree().reload_current_scene()
+		else:
+			_start_chassis()
+
+func _start_chassis() -> void:
+	for surface in [$road, $terrain]:
+		for part: MeshInstance3D in surface.find_children("*", "MeshInstance3D", true, false):
+			part.create_trimesh_collision()
+	var old := $car as ArcadeCar
+	var body := preload("res://scripts/chassis.gd").new()
+	body.name = "car"
+	body.transform = old.transform
+	body.position.y += 0.12
+	body.linear_velocity = old.velocity
+	# The ribbon begins under the axle midpoint on a 38% grade.
+	# Use the first long straight when entering from the initial spawn.
+	if old.centerline.size() > 7 and old.position.distance_to(old.centerline[0]) < 3.0:
+		var a: Vector3 = old.centerline[6]
+		var b: Vector3 = old.centerline[7]
+		body.position = a.lerp(b, 0.2) + Vector3.UP * 0.62
+		body.basis = Basis.looking_at(b - a)
+	remove_child(old)
+	old.queue_free()
+	add_child(body)
+	body.add_child(preload("res://scripts/chassis_view.gd").new())

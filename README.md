@@ -60,3 +60,20 @@ If an earlier failed import persists, reimport both glTF scenes in the editor.
 - [ ] Palomares Road (Castro Valley/Sunol)
 - [ ] Skyline Blvd (Oakland)
 - [ ] Norris Canyon / Crow Canyon (San Ramon/Castro Valley)
+
+## M3 suspension preview
+
+Press **F3** while driving to switch the coupe to a free-rolling chassis at
+the current pose and speed. From the start, it drops onto the straight
+between route samples 6 and 7 because the first road cross-section leaves
+the rear axle beyond the mesh. You can also run `godot --path game -- --chassis`.
+Creating collision meshes may briefly pause the game.
+
+- **Space** adds a 5 m/s forward impulse for a coast test.
+- **R** resets the chassis to the entry pose at rest.
+- **F3** restarts the original arcade drive.
+
+This slice has no tire forces, steering, drivetrain or brakes. It can slide
+sideways on slopes. The HUD shows each spring's compression from full
+extension, compression velocity and normal load. Guardrails remain visual.
+See [handling targets](docs/handling-spec.md) and [test notes](docs/m3-chassis.md).
