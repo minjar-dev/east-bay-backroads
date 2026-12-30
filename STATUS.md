@@ -29,3 +29,8 @@ Keep traffic, police, multiplayer, story, damage, a garage economy and continuou
 - FPS <30 since full road; profile before optimizing, foliage fade + shadow cap likely.
 - Verify road coverage everywhere + off-road height-follow on full-segment drive.
 - docs/STATUS.md on main is superseded by this root STATUS.md; delete on merge.
+
+### Style S1 review — Dec 29
+- [Ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) ready for CC/James review on `style/outlines`. California Gold stays default. Use `-- --last-light` for the dusk preview.
+- McEwen fixed F3 worst P95 was 6.38 ms against 16.67 ms. Both GPU checks, eight headless Godot tests and 122 Python tests passed. Whole-drive pacing remains open.
+- Next style slice is the Last Light sky and sun match.
