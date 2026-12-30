@@ -1,83 +1,108 @@
 # East Bay Backroads
 
-A touge driving game built from real map data: 3D reconstructions of favorite
-back roads around the Bay Area, generated from OpenStreetMap road geometry and
-real elevation data, then raced point-to-point (hill climb / downhill) or as loops.
+![Chase view of the orange coupe approaching a bend through golden hills and oak trees](docs/art/shots/carquinez/carquinez-m2-coupe-hero-01.jpg)
 
-## Vision
+Drive a late-’90s coupe from Crockett to Port Costa on Carquinez Scenic Drive,
+then climb McEwen Road toward Franklin Canyon. This single-player Godot
+prototype follows 7.3 km of real East Bay roads. OpenStreetMap supplies the
+bends, SRTM elevation data supplies the hills, and the **California Gold**
+palette gives the oak shadows and dry grass their late-afternoon color.
 
-Pick a real road — Redwood Road, Grizzly Peak, Mines Road, Calaveras, Palomares —
-and drive it in 3D with its actual corners, crests, and camber approximated from
-real-world data. Arcade-leaning handling, sim-respecting roads.
+## Run the game
 
-## How it works (planned pipeline)
+Use PowerShell from the repository root with **Python 3** and **Godot 4.5.1**
+on your PATH as `python` and `godot`. The Python tools use the standard library.
 
-1. **Fetch** — pull a road's geometry from OpenStreetMap (Overpass API) by name/way IDs.
-2. **Elevate** — sample elevation along the centerline (SRTM / USGS DEM), smooth it.
-3. **Build** — generate a road ribbon mesh (width, shoulders, guardrails where tagged),
-   terrain from the DEM, scatter trees/props by land-use tags.
-4. **Drive** — Godot 4 vehicle physics, chase cam, checkpoints, ghost/timer for touge runs.
+### First drive
 
-## Status
-
-The playable prototype covers Carquinez Scenic Drive and McEwen Road.
-Use W/S for throttle and reverse, A/D to steer.
-
-See [design status](STATUS.md) for the single-player scope, visual direction,
-handling goals and open decisions.
-
-## Run from a fresh checkout
-
-Run these commands in PowerShell from the repository root with Python 3
-and Godot 4.5.1 on PATH. The first two commands need network access for
-Overpass and elevation data. Skip them if the elevated route and DEM are cached.
+Download the route and elevation data. Skip this block if you already have
+`data/m1_elevated.geojson` and `data/dem/N38W123.hgt`.
 
 ```powershell
-py tools/fetch_road.py --bbox "38.01,-122.22,38.06,-122.17" --start "38.05159,-122.20868" --end "38.01437,-122.17788" --names "Carquinez Scenic Drive,McEwen Road"
-py tools/elevate.py
+python tools/fetch_road.py `
+  --bbox "38.01,-122.22,38.06,-122.17" `
+  --start "38.05159,-122.20868" --end "38.01437,-122.17788" `
+  --names "Carquinez Scenic Drive,McEwen Road" `
+  --out data/m1_centerline.geojson
+python tools/elevate.py
+```
+
+Expect about **7.3 km** for [these endpoints](docs/m1-one-road.md).
+The fetch script still compares the result with an older 11 km estimate,
+so a 7.3 km route triggers a warning.
+
+Build the road and terrain, then import both meshes into Godot.
+
+```powershell
 Copy-Item data/m1_elevated.geojson game/assets/
-py tools/build_road.py --out game/assets/m1_road.gltf
-Copy-Item game/assets/m1_road.meta.json data/
-py tools/build_terrain.py --out game/assets/m1_terrain.gltf
+python tools/build_road.py --out game/assets/m1_road.gltf
+python tools/build_terrain.py --road-meta game/assets/m1_road.meta.json `
+  --out game/assets/m1_terrain.gltf
 godot --headless --path game --import
+```
+
+### Launch
+
+Once the assets are imported, this is the only command you need for each drive.
+
+```powershell
 godot --path game
 ```
 
-For an automated startup and input check, run
-`godot --headless --path game --script ../tools/tests/drive_smoke.gd`.
-If an earlier failed import persists, reimport both glTF scenes in the editor.
+## Controls
 
-## Stack
+| Action | Keyboard | Xbox | PlayStation |
+| --- | --- | --- | --- |
+| Steer | A / D | Left stick | Left stick |
+| Accelerate | W or Shift + W for 45% | RT | R2 |
+| Brake | S or Space | LT | L2 |
+| Handbrake | Ctrl | A | Cross |
+| Reverse | Hold V | Hold X | Hold Square |
 
-- Godot 4 (game)
-- Python (data pipeline: OSM + elevation → mesh data)
-- OpenStreetMap data © OpenStreetMap contributors, ODbL
+To back up, brake to a stop, release the brake, then hold reverse.
+The HUD shows the applied throttle, brake and steering percentages.
+Positive steering means left.
 
-## Roads wishlist
+**Arcade** is the default. Press **F3** while driving to try the experimental
+AWD chassis at your current speed. Allow a moment for collision meshes to
+build. From the starting line, F3 places the car on the first long straight.
+You can also launch there with `godot --path game -- --chassis`.
 
-- [ ] Carquinez Scenic Drive + McEwen Road (Crockett → Port Costa → Franklin Canyon) ← M1
-- [ ] Redwood Road (Oakland/Castro Valley)
-- [ ] Grizzly Peak Blvd (Berkeley/Oakland hills)
-- [ ] Mines Road (Livermore → Mt. Hamilton)
-- [ ] Calaveras Road (Milpitas/Sunol)
-- [ ] Palomares Road (Castro Valley/Sunol)
-- [ ] Skyline Blvd (Oakland)
-- [ ] Norris Canyon / Crow Canyon (San Ramon/Castro Valley)
+In the chassis preview, **R** resets to where you entered the preview,
+**T** spins the wheels, and **F3** restarts in arcade. The handbrake acts
+on the rear wheels in the preview and slows the whole car in arcade.
 
-## M3 tire and steering preview
+## Checks
 
-Run the game and press **F3** to transfer from arcade driving at your current
-speed, or launch with `godot --path game -- --chassis`. At the route start
-the preview uses the first long straight so all four wheels have pavement.
-Allow a moment for the road and terrain collision meshes to build.
+Run the offline Python tests from the repository root. After importing the
+assets, run the Godot smoke test to check the meshes, camera and acceleration.
 
-Both modes display applied input percentages. Positive steering turns left.
+```powershell
+python -m unittest discover -s tools/tests
+godot --headless --path game --script ../tools/tests/drive_smoke.gd
+```
 
-- **R2 / W** accelerates. Shift + W targets 45%.
-- **L2 / S / Space** brakes without selecting reverse.
-- **Left stick / A and D** steer with speed-sensitive limits.
-- **Cross / Ctrl** operates the handbrake. Hold **Square / V** near rest to reverse.
-- In F3, **T** spins the wheels, **R** resets and **F3** returns to arcade.
+## Documentation
 
-F3 uses provisional wheel torque and rear handbrake. Arcade approximates
-the handbrake with deceleration. See [input checks](docs/m3-input.md).
+| Topic | Guides and specs |
+| --- | --- |
+| Project | [Status and queue](STATUS.md) · [Game design](docs/game-design.md) |
+| Route | [Road pipeline](docs/m1-one-road.md) · [Terrain clearance](docs/m2-3b.md) · [Roadside placement](docs/m2-4.md) · [Roadside detail](docs/m2-4b.md) |
+| Vehicle | [Coupe](docs/astra-coupe.md) · [Driving feel](docs/driving-feel.md) · [Handling targets](docs/handling-spec.md) |
+| Physics and tests | [Chassis](docs/m3-chassis.md) · [Tires and steering](docs/m3-tires.md) · [Inputs](docs/m3-input.md) · [Frame time](docs/m3-performance.md) |
+| Art | [Visual direction](docs/visual-direction.md) · [Art bible](docs/art-bible.md) · [Cel style](docs/style-spec.md) · [Asset workflow](docs/art/workflow.md) |
+
+<details>
+<summary>Other roads on the wishlist</summary>
+
+- Redwood Road (Oakland / Castro Valley)
+- Grizzly Peak Blvd (Berkeley / Oakland hills)
+- Mines Road (Livermore to Mt. Hamilton)
+- Calaveras Road (Milpitas / Sunol)
+- Palomares Road (Castro Valley / Sunol)
+- Skyline Blvd (Oakland)
+- Norris Canyon / Crow Canyon (San Ramon / Castro Valley)
+
+</details>
+
+Road data © OpenStreetMap contributors, ODbL. Elevation data from SRTM.
