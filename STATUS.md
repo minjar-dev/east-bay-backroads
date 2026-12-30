@@ -16,7 +16,13 @@ The proof of concept is one polished solo drive from Crockett through Port Costa
 - In both sun and dusk, read the edge, crest and next bend from the chase camera. Check frame pacing through the whole drive.
 - Spend half an hour driving without objectives. Can the driver explain a mistake, try a different line and reproduce the improvement?
 
-These are design targets. The [art bible](docs/art-bible.md) holds the palette values and the [handling spec](docs/handling-spec.md) holds provisional tuning values.
+The [art bible](docs/art-bible.md) holds the palette values and the [handling spec](docs/handling-spec.md) holds provisional tuning values.
+
+## McEwen handling check · Dec 29
+
+The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120 FPS. At the same gate, cautious reached 57.04 mph and smooth reached 60.11 mph. Early full throttle reached 64.23 mph but put a wheel on the shoulder for 17 ticks. A 0.708 s lift kept the exit clean at 58.39 mph.
+
+Keep 50 ms tire relaxation. F3 still uses provisional wheel torque. Repeat with gears and boost, then check whether a driver can feel the need to lift on a controller.
 
 ## Still open
 
