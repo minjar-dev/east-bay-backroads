@@ -18,7 +18,7 @@ func _build_ground() -> void:
 	# flat ground plane so the road sits on real hills.
 	var terrain_scene: PackedScene = load("res://assets/m1_terrain.gltf")
 	if terrain_scene == null:
-		push_warning("Could not load res://assets/m1_terrain.gltf; "
+		push_warning("Could not load res://assets/m1_terrain.gltf; " +
 					 "run tools/build_terrain.py first")
 		return
 	var terrain_instance: Node3D = terrain_scene.instantiate()

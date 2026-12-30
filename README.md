@@ -20,7 +20,29 @@ real-world data. Arcade-leaning handling, sim-respecting roads.
 
 ## Status
 
-Scaffold only. First milestone: one road end-to-end (fetch → mesh → drive it).
+The playable prototype covers Carquinez Scenic Drive and McEwen Road.
+Use W/S for throttle and reverse, A/D to steer.
+
+## Run from a fresh checkout
+
+Run these commands in PowerShell from the repository root with Python 3
+and Godot 4.5.1 on PATH. The first two commands need network access for
+Overpass and elevation data. Skip them if the elevated route and DEM are cached.
+
+```powershell
+py tools/fetch_road.py --bbox "38.01,-122.22,38.06,-122.17" --start "38.05159,-122.20868" --end "38.01437,-122.17788" --names "Carquinez Scenic Drive,McEwen Road"
+py tools/elevate.py
+Copy-Item data/m1_elevated.geojson game/assets/
+py tools/build_road.py --out game/assets/m1_road.gltf
+Copy-Item game/assets/m1_road.meta.json data/
+py tools/build_terrain.py --out game/assets/m1_terrain.gltf
+godot --headless --path game --import
+godot --path game
+```
+
+For an automated startup and input check, run
+`godot --headless --path game --script ../tools/tests/drive_smoke.gd`.
+If an earlier failed import persists, reimport both glTF scenes in the editor.
 
 ## Stack
 

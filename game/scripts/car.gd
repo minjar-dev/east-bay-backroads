@@ -60,7 +60,14 @@ func _ready() -> void:
 	if centerline.size() > 0:
 		var start: Vector3 = centerline[0]
 		global_position = Vector3(start.x, start.y + road_height_offset, start.z)
-		yaw = 0.0
+		if centerline.size() > 1:
+			# Aim into the first bend instead of following a short first edge.
+			var heading := centerline[1] - start
+			for point in centerline:
+				if point.distance_to(start) >= 15.0:
+					heading = point - start
+					break
+			yaw = atan2(-heading.x, -heading.z)
 		rotation = Vector3(0.0, yaw, 0.0)
 
 	# Chase camera offset
@@ -86,8 +93,10 @@ func _physics_process(delta: float) -> void:
 
 	# ---------- Speed (arcade) ----------
 	var engine: float = accel * accel_rate
-	var drag: float = (1.0 - abs(accel)) * friction
-	speed += (engine - drag) * delta
+	if is_zero_approx(accel):
+		speed = move_toward(speed, 0.0, friction * delta)
+	else:
+		speed += engine * delta
 	speed = clamp(speed, -max_speed * 0.5, max_speed)
 
 	# ---------- Yaw (steering scales with speed) ----------
