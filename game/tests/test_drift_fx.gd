@@ -34,7 +34,7 @@ func run() -> void:
 		fx.step(DT, 18, tires)
 	check(fx.puff_count == 0 and camera.fov == 60 and not fx.lines.visible, "clean cruise")
 	var rear := tires[2]
-	rear.tire.angle_deg = -12
+	rear.tire.angle_deg = -20
 	for ground in ["air", "grass", "gravel", "dirt"]:
 		rear.tire.surface = ground
 		fx.step(DT, 20, tires)
@@ -61,7 +61,7 @@ func run() -> void:
 	rear.point.z -= 50
 	fx.step(DT, 25, tires)
 	check(fx.mark_count == 1, "no bridging missing contact or teleport")
-	tires[3].tire.angle_deg = 13
+	tires[3].tire.angle_deg = 20
 	for tick in 720:
 		for w in tires:
 			w.point.z -= .25

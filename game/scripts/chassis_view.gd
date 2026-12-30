@@ -6,6 +6,10 @@ const Chassis := preload("res://scripts/chassis.gd")
 var camera := Camera3D.new()
 var panel := Label.new()
 var effects := preload("res://scripts/drift_fx.gd").new()
+var feedback := preload("res://scripts/traction_feedback.gd").new()
+var tire_audio := preload("res://scripts/traction_audio.gd").new()
+var traction_hud := preload("res://scripts/traction_hud.gd").new()
+@export_range(0, 1, .05) var rumble_strength := 1.0
 
 func _ready() -> void:
 	top_level = true
@@ -14,11 +18,18 @@ func _ready() -> void:
 	camera.fov = 60
 	add_child(effects)
 	effects.setup(camera)
+	add_child(tire_audio)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	panel.position = Vector2(20, 47)
 	panel.add_theme_constant_override("outline_size", 6)
 	overlay.add_child(panel)
+	traction_hud.position = Vector2(1128, 48)
+	traction_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	traction_hud.visible = "--no-traction-hud" not in OS.get_cmdline_user_args()
+	if "--no-traction-rumble" in OS.get_cmdline_user_args():
+		rumble_strength = 0
+	overlay.add_child(traction_hud)
 	_physics_process(0)
 	reset_physics_interpolation()
 
@@ -33,8 +44,19 @@ func _physics_process(delta: float) -> void:
 		camera.global_position = car.global_position - forward.normalized() * 5.5 + Vector3.UP * 1.8
 		camera.look_at(car.global_position + Vector3.UP * 0.35)
 	effects.step(delta, speed, car.wheels)
+	feedback.step(car.wheels, delta)
+	if "--no-tire-audio" not in OS.get_cmdline_user_args():
+		tire_audio.step(feedback, delta)
+	for i in 4:
+		traction_hud.values[i] = car.wheels[i].tire.utilization
+		traction_hud.colors[i] = feedback.utilization_color(traction_hud.values[i])
+	traction_hud.peak = feedback.peak_hold
+	traction_hud.queue_redraw()
 	if car.abs_active() and car.controls.pad >= 0:
 		Input.start_joy_vibration(car.controls.pad, .18, .35, .06)
+	elif car.controls.pad >= 0 and rumble_strength > 0:
+		Input.start_joy_vibration(car.controls.pad, feedback.low_motor * rumble_strength,
+				feedback.high_motor * rumble_strength, .06)
 
 func _process(_delta: float) -> void:
 	panel.text = "M · auto/manual    Q/E · shift\n"

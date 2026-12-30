@@ -107,7 +107,8 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = []) -> void:
 		_age_trails(dt)
 	for side in 2:
 		var w := wheels[side + 2]
-		if forward < 6 or not w.contact or w.load_n <= 0 or absf(w.tire.angle_deg) < 9 \
+		var smoke_intensity := smoothstep(10.0, 30.0, absf(w.tire.angle_deg))
+		if forward < 6 or not w.contact or w.load_n <= 0 or smoke_intensity <= 0 \
 				or w.tire.surface not in ["asphalt", "worn", "paint"]:
 			previous[side] = Vector3.INF
 			cooldown[side] = 0.0
@@ -117,15 +118,15 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = []) -> void:
 		if not last.is_finite() or point.distance_to(last) > 1.5:
 			previous[side] = point
 		elif point.distance_to(last) >= .32:
-			_mark(last, point, w.normal)
+			_mark(last, point, w.normal, smoke_intensity)
 			previous[side] = point
 		cooldown[side] -= dt
 		if cooldown[side] <= 0:
 			var outward := camera.global_basis.x * (side * 2 - 1)
-			_emit(point, outward, w.normal, forward)
-			cooldown[side] = .024
+			_emit(point, outward, w.normal, forward, smoke_intensity)
+			cooldown[side] = lerpf(.075, .024, smoke_intensity)
 
-func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float) -> void:
+func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, density := 1.0) -> void:
 	var i := next_puff
 	next_puff = (i + 1) % PUFFS
 	var puff := puffs[i]
@@ -137,16 +138,16 @@ func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float) ->
 			- camera.global_basis.z.slide(normal).normalized() * forward * .46
 	puff.position = point + normal * .07 + outward * .15
 	puff.flip_h = i % 3 == 0
-	puff.pixel_size = .38 / puff.texture.get_width()
-	puff.modulate.a = 1
+	puff.pixel_size = lerpf(.22, .38, density) / puff.texture.get_width()
+	puff.modulate.a = lerpf(.28, 1.0, density)
 	puff.show()
 
-func _mark(a: Vector3, b: Vector3, normal: Vector3) -> void:
+func _mark(a: Vector3, b: Vector3, normal: Vector3, density := 1.0) -> void:
 	var along := b - a
 	var across := along.cross(normal).normalized() * .26
 	var axes := Basis(across, along + along.normalized() * .025, normal)
 	marks.set_instance_transform(next_mark, Transform3D(axes, (a + b) * .5))
-	marks.set_instance_color(next_mark, Color(1, 1, 1, .88))
+	marks.set_instance_color(next_mark, Color(1, 1, 1, lerpf(.25, .88, density)))
 	expires[next_mark] = elapsed + 2.8
 	next_mark = (next_mark + 1) % MARKS
 	mark_count = mini(mark_count + 1, MARKS)
