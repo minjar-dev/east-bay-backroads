@@ -19,6 +19,7 @@ var exponent := .92
 var drive_nm := 0.0
 var brake_nm := 0.0
 var abs_slip := 0.0
+var abs_active := false
 var omega := 0.0
 var spin := 0.0
 var ratio := 0.0
@@ -48,6 +49,7 @@ func capacity(load_n: float, material: String) -> float:
 func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
 	force = Vector2.ZERO
 	utilization = 0
+	abs_active = false
 	surface = material
 	if load_n <= 0:
 		surface = "air"
@@ -78,6 +80,7 @@ func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
 		var applied := brake_step
 		if use_abs:
 			applied = minf(brake_step, maxf(0, omega * signf(speed.x) - threshold))
+			abs_active = abs_active or applied < brake_step
 		omega = move_toward(omega,0,applied)
 		spin = fposmod(spin + omega*h,TAU)
 		force += instant/SUBSTEPS

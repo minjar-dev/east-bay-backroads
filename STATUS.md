@@ -34,6 +34,8 @@ Keep traffic, police, multiplayer, story, damage, a garage economy and continuou
 
 ### Integration queue · Dec 30
 
+- **m3/offroad** merged in `853b46d`.
+- **m3/pedals** is verified and queued for James/CC review.
 - **m3/make-it-obvious** merged in `57b0348`.
 - **m3/powertrain** merged in `7368a48` with gears, boost, 40/60 AWD and ABS.
 - **style/last-light** merged in `4cede85` with the full F4 dusk preset.
@@ -92,3 +94,16 @@ McEwen repeated twice at 30/60/120 FPS. Cautious and smooth stayed paved at
 24.560 and 25.964 m/s. Early reached 27.874 m/s with 17 shoulder ticks.
 A 0.725 s lift stayed paved at 24.790 m/s. James to check shoulder recovery
 with a controller before merge.
+
+### Pedal response and ABS feedback · Dec 30
+
+On m3/pedals, [controller pedal response](docs/m3-pedals.md) adds brake bite
+and a smaller throttle response change. The canonical 60–0 stop stayed at
+34.77 m. The response fixture measured 35.71 m and reached 95 percent of its
+10.870 m/s² peak sustained deceleration in 0.258 s. Active ABS now shows an
+orange HUD pulse and gives a short gamepad vibration pulse.
+
+All 122 Python tests and 18 headless Godot runs passed. At 30/60/120 FPS,
+cautious and smooth stayed paved at 24.560 and 25.997 m/s. Early reached
+27.874 m/s with 17 shoulder ticks. A 0.725 s lift stayed paved at 24.790 m/s.
+James should judge pedal shape and ABS pulse strength on a physical controller.

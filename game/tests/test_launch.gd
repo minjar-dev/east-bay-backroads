@@ -40,7 +40,7 @@ func check_view(arcade: bool, dusk: bool) -> void:
 		check(hint in hud, "Missing hint " + hint)
 	check("Space · push" not in hud, "Stale push hint")
 	if not arcade:
-		for telemetry in ["Auto ", " RPM", "Boost ", "ABS on"]:
+		for telemetry in ["Auto ", " RPM", "Boost ", "ABS ready"]:
 			check(telemetry in hud, "Missing chassis telemetry " + telemetry)
 	var env: Environment = world.get_node("environment").environment
 	var sky := env.sky.sky_material
