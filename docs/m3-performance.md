@@ -1,6 +1,6 @@
 # McEwen frame budget
 
-Target 16.67 ms at the 95th percentile for the fixed 1280×720 F3 view.
+Target 16.67 ms at the 95th percentile for the fixed 1280×720 chassis view.
 Keep 120 Hz physics and the current 100 m shadow range. Use one orthogonal
 directional map to avoid repeatedly submitting the terrain for cascades.
 Check nearby shadow detail when driving. Leave terrain, scenery and streaming unchanged.

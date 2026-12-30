@@ -9,7 +9,13 @@ const GRASS_COLOR: Color = Color(0.922, 0.639, 0.278)  # #EBA347
 const ROAD_COLOR: Color = Color(0.314, 0.224, 0.196, 1.0)  # #503932
 const SUN_COLOR: Color = Color(1.0, 0.859, 0.569)  # #FFDB91
 
-# California Gold remains the normal launch preset.
+var start_arcade := "--arcade" in OS.get_cmdline_user_args() and "--chassis" not in OS.get_cmdline_user_args()
+var collision_ready := false
+var terrain_shader := ShaderMaterial.new()
+var road_shader := ShaderMaterial.new()
+var gold_sky := ProceduralSkyMaterial.new()
+var dusk_sky := ShaderMaterial.new()
+var status := Label.new()
 var last_light := "--last-light" in OS.get_cmdline_user_args()
 
 func _ready() -> void:
@@ -22,9 +28,16 @@ func _ready() -> void:
 		roadside.name = "Roadside"
 		add_child(roadside)
 		roadside.build($car, use_cel_shader)
-		if last_light:
-			roadside.material.set_shader_parameter("last_light", true)
-	if "--chassis" in OS.get_cmdline_user_args() and not get_tree().has_meta("return_to_arcade"):
+	var overlay := CanvasLayer.new()
+	add_child(overlay)
+	status.position = Vector2(20, 15)
+	status.add_theme_font_size_override("font_size", 19)
+	status.add_theme_constant_override("outline_size", 6)
+	overlay.add_child(status)
+	_apply_palette()
+	if start_arcade:
+		_update_status()
+	else:
 		_start_chassis()
 
 func _build_ground() -> void:
@@ -40,11 +53,8 @@ func _build_ground() -> void:
 	add_child(terrain_instance)
 
 	# Terrain material: dry grass with slope-based rock tint.
-	var terrain_shader: ShaderMaterial = ShaderMaterial.new()
 	terrain_shader.shader = load("res://assets/terrain.gdshader")
 	terrain_shader.set_shader_parameter("cel", use_cel_shader)
-	terrain_shader.set_shader_parameter("last_light", last_light)
-	terrain_shader.set_shader_parameter("grass_color", Color("604054") if last_light else GRASS_COLOR)
 	terrain_shader.set_shader_parameter("rock_color", Color(0.357, 0.290, 0.212))  # #5B4A36
 
 	_apply_material_to_meshes(terrain_instance, terrain_shader)
@@ -58,11 +68,8 @@ func _load_road() -> void:
 	road_instance.name = "road"
 	add_child(road_instance)
 
-	var road_shader := ShaderMaterial.new()
 	road_shader.shader = load("res://assets/road_asphalt.gdshader")
 	road_shader.set_shader_parameter("cel", use_cel_shader)
-	road_shader.set_shader_parameter("last_light", last_light)
-	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
 
@@ -81,8 +88,8 @@ func _spawn_car() -> void:
 	car.set_script(car_script)
 
 	var car_mesh := preload("res://scripts/coupe.gd").new()
-	car_mesh.name = "car_mesh"
 	car_mesh.last_light = last_light
+	car_mesh.name = "car_mesh"
 	car_mesh.rotation.y = PI  # Model nose +Z, controller forward -Z.
 	car.add_child(car_mesh)
 
@@ -100,6 +107,7 @@ func _spawn_car() -> void:
 	add_child(car)
 
 func _add_environment() -> void:
+	# WorldEnvironment: procedural sky + fog (California Gold).
 	var env: WorldEnvironment = WorldEnvironment.new()
 	env.name = "environment"
 	add_child(env)
@@ -108,67 +116,129 @@ func _add_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 
 	var sky := Sky.new()
-	if last_light:
-		var dusk := ShaderMaterial.new()
-		dusk.shader = preload("res://assets/last_light.gdshader")
-		sky.sky_material = dusk
-	else:
-		var palette := ProceduralSkyMaterial.new()
-		palette.sky_top_color = Color("659bd8")
-		palette.sky_horizon_color = Color("ffdeb9")
-		palette.ground_horizon_color = palette.sky_horizon_color
-		palette.sky_curve = 0.12
-		sky.sky_material = palette
+	gold_sky.sky_top_color = Color("659bd8")
+	gold_sky.sky_horizon_color = Color("ffdeb9")
+	gold_sky.ground_horizon_color = gold_sky.sky_horizon_color
+	gold_sky.sky_curve = 0.12
+	dusk_sky.shader = preload("res://assets/last_light.gdshader")
 	environment.sky = sky
 
-	# Fade distant ridges into mauve without washing out the painted sky.
+	# Warm linear fog matched to ~7 km road length.
 	environment.fog_enabled = true
-	if last_light:
-		environment.fog_sky_affect = 0.0
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color("ae83ac") if last_light else Color(0.95, 0.85, 0.70)
-	environment.fog_depth_begin = 45.0 if last_light else 200.0
-	environment.fog_depth_end = 720.0 if last_light else 2600.0
 	environment.fog_density = 1.0
 
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("594afa") if use_cel_shader else Color("ede5ff")
-	if last_light:
-		environment.ambient_light_color = Color("b695d8")
-	environment.ambient_light_energy = 0.25 if last_light else 0.50
 
 	env.environment = environment
 
 	# Directional sun light.
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.name = "sun"
-	sun.light_color = Color("ff936e") if last_light else SUN_COLOR
 	sun.light_energy = 0.86
 	sun.shadow_enabled = true
 	# Avoid resubmitting the entire terrain for each shadow cascade.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.rotation_degrees = Vector3(-13, -125, 0) if last_light else Vector3(-28, -45, 0)
 	add_child(sun)
 
-# Switch at the current driving position so any stretch can be tested.
+func _apply_palette() -> void:
+	var env: Environment = $environment.environment
+	env.sky.sky_material = dusk_sky if last_light else gold_sky
+	env.fog_sky_affect = 0.0 if last_light else 1.0
+	env.fog_depth_begin = 45.0 if last_light else 200.0
+	env.fog_depth_end = 720.0 if last_light else 2600.0
+	var gold_fill := Color("594afa") if use_cel_shader else Color("ede5ff")
+	env.ambient_light_color = Color("b695d8") if last_light else gold_fill
+	env.ambient_light_energy = 0.25 if last_light else 0.50
+	$sun.rotation_degrees = Vector3(-13, -125, 0) if last_light else Vector3(-28, -45, 0)
+	terrain_shader.set_shader_parameter("last_light", last_light)
+	road_shader.set_shader_parameter("last_light", last_light)
+	var coupe = $car/car_mesh if $car is ArcadeCar else $car.model
+	coupe.last_light = last_light
+	env.fog_light_color = Color("ae83ac") if last_light else Color(0.95, 0.85, 0.70)
+	$sun.light_color = Color("ff936e") if last_light else SUN_COLOR
+	terrain_shader.set_shader_parameter("grass_color", Color("604054") if last_light else GRASS_COLOR)
+	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
+	if has_node("Roadside"):
+		$Roadside.material.set_shader_parameter("last_light", last_light)
+
+func _update_status() -> void:
+	var arcade := $car is ArcadeCar
+	status.text = "%s · %s    F3 · %s    F4 · %s" % [
+		"ARCADE" if arcade else "CHASSIS", "LAST LIGHT" if last_light else "GOLD",
+		"chassis" if arcade else "arcade", "Gold" if last_light else "Last Light"]
+	if not arcade:
+		status.text += "    R · reset    T · spin"
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
-		if $car is RigidBody3D:
-			get_tree().set_meta("return_to_arcade", true)
-			get_tree().reload_current_scene()
-		else:
-			_start_chassis()
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	match event.keycode:
+		KEY_F3:
+			if $car is ArcadeCar:
+				_start_chassis()
+			else:
+				# Restart arcade at the origin without reloading scenery or losing F4.
+				var body := $car
+				remove_child(body)
+				body.queue_free()
+				_spawn_car()
+				_update_status()
+		KEY_F4:
+			last_light = not last_light
+			_apply_palette()
+			_update_status()
+
+func _build_collision() -> void:
+	var start := Time.get_ticks_usec()
+	_mesh_collision($road, "asphalt")
+	var car := $car as ArcadeCar
+	if car.heights.is_empty():
+		_mesh_collision($terrain, "grass")
+	else:
+		_terrain_collision(car)
+	collision_ready = true
+	print("Road and terrain collision %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
+
+func _mesh_collision(surface: Node3D, material: String) -> void:
+	for part: MeshInstance3D in surface.find_children("*", "MeshInstance3D", true, false):
+		part.create_trimesh_collision()
+		for body in part.find_children("*", "StaticBody3D", true, false):
+			body.set_meta("surface", material)
+
+func _terrain_collision(car: ArcadeCar) -> void:
+	# Use the carved grid directly instead of indexing 703,752 terrain triangles.
+	# Transpose and rotate 90° so rows run toward -Z and the collision
+	# triangles share the rendered grid's NE–SW diagonal.
+	var cols := car.grid_size.x
+	var rows := car.grid_size.y
+	var heights := PackedFloat32Array()
+	heights.resize(cols * rows)
+	for row in rows:
+		for col in cols:
+			heights[col * rows + row] = car.heights[row * cols + col]
+	var grid := HeightMapShape3D.new()
+	grid.map_width = rows
+	grid.map_depth = cols
+	grid.map_data = heights
+	var collider := CollisionShape3D.new()
+	collider.shape = grid
+	var ground := StaticBody3D.new()
+	ground.set_meta("surface", "grass")
+	var size := Vector2(cols - 1, rows - 1) * car.spacing
+	ground.position = Vector3(car.northwest.x + size.x * 0.5, 0, car.northwest.y - size.y * 0.5)
+	ground.rotation.y = PI / 2
+	ground.scale = Vector3(car.spacing.y, 1, car.spacing.x)
+	ground.add_child(collider)
+	$terrain.add_child(ground)
 
 func _start_chassis() -> void:
-	for surface in [$road, $terrain]:
-		for part: MeshInstance3D in surface.find_children("*", "MeshInstance3D", true, false):
-			part.create_trimesh_collision()
-			for body_node in part.find_children("*","StaticBody3D",true,false):
-				body_node.set_meta("surface","grass" if surface == $terrain else "asphalt")
+	if not collision_ready:
+		_build_collision()
 	var old := $car as ArcadeCar
 	var body := preload("res://scripts/chassis.gd").new()
-	body.name = "car"
 	body.model.last_light = last_light
+	body.name = "car"
 	body.set_route(old.centerline, old.road_half_width)
 	body.transform = old.transform
 	body.position.y += 0.12
@@ -184,3 +254,4 @@ func _start_chassis() -> void:
 	old.queue_free()
 	add_child(body)
 	body.add_child(preload("res://scripts/chassis_view.gd").new())
+	_update_status()

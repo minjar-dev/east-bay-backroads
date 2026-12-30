@@ -55,7 +55,7 @@ func upload(cel: bool) -> void:
 	if cel:
 		var ink := ShaderMaterial.new()
 		ink.shader = preload("res://assets/ink.gdshader")
-		ink.set_shader_parameter("width_px", 1.0)
+		ink.set_shader_parameter("width_px", 2.5)
 		material.next_pass = ink
 	for kind in batches:
 		var mesh := Model.new().build(kind)

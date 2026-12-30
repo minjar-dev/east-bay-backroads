@@ -5,6 +5,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var world := preload("res://scenes/main.tscn").instantiate()
+	world.start_arcade = true
 	root.add_child(world)
 	var arcade = world.get_node("car")
 	# McEwen starts at vertex 323 on the 462-point M1 route.
