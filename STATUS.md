@@ -82,3 +82,13 @@ Frame pacing over the full drive still needs a check.
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
 - Follow the [physical controller checks](docs/m3-input.md) from Port Costa onto McEwen. Capture intermediate HUD readings, braking to a stop and explicit reverse.
+
+### Off-road braking · Dec 30
+
+On m3/offroad, [one front tire on gravel](docs/m3-offroad.md) now stops
+from 60 mph in 37.24 m vs 41.94 m. Both right tires on gravel reached
+10.67° peak yaw vs 153.08°. All 122 Python tests and 17 headless runs passed.
+McEwen repeated twice at 30/60/120 FPS. Cautious and smooth stayed paved at
+24.560 and 25.964 m/s. Early reached 27.874 m/s with 17 shoulder ticks.
+A 0.725 s lift stayed paved at 24.790 m/s. James to check shoulder recovery
+with a controller before merge.
