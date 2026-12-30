@@ -112,24 +112,38 @@ func run() -> void:
 		var corner := flat(path[junction])
 		if i<junction and pos.distance_to(corner)<1.0:
 			pivoting = true
-		var target := end
-		var j := i+1
-		while j<path.size()-1 and j!=junction and target.distance_to(pos)<7.5:
-			j+=1
-			target = flat(path[j])
+		# Interpolate a fixed lookahead along the road, even on long edges.
+		var target := closest
+		var remaining := 7.5
+		for j in range(i + 1, path.size()):
+			var next := flat(path[j])
+			var length := target.distance_to(next)
+			target = target.move_toward(next, remaining)
+			remaining -= length
+			if remaining <= 0 or j == junction:
+				break
 		if pivoting:
 			target = flat(path[junction+1])
 			if absf(forward.signed_angle_to((target-pos).normalized(),Vector3.UP))<0.06:
 				pivoting = false
 				i = junction
-			if car.speed>3:
+			if car.speed>6:
 				reversing = true
-			elif car.speed< -3:
+			elif car.speed< -6:
 				reversing = false
 		var angle := forward.signed_angle_to((target-pos).normalized(),Vector3.UP)
-		var desired := 4.0 if i<junction and pos.distance_to(corner)<15 else 19.0
-		press(KEY_W,not reversing if pivoting else car.speed<desired)
-		press(KEY_S,reversing if pivoting else car.speed>desired+1.0)
-		press(KEY_A,angle>0.012)
-		press(KEY_D,angle< -0.012)
+		var desired := 4.0 if i<junction and pos.distance_to(corner)<15 else 17.0
+		var back: bool = pivoting and reversing
+		if back:
+			angle = -angle
+		# Brake through each direction change until the lock has reversed.
+		var wind_up: bool = pivoting and absf(angle) > .3 and car.steering.input * signf(angle) < .95
+		press(KEY_W, not wind_up and not back and car.speed >= -.35 and car.speed < desired)
+		var brake: bool = car.speed > .3 if back else car.speed < -.3 or car.speed > desired + 1
+		press(KEY_S, wind_up or brake)
+		press(KEY_V, back)
+		# Let the keys return to neutral before the car overshoots the target.
+		angle -= car.steering.input * .16
+		press(KEY_A, angle > .012)
+		press(KEY_D, angle < -.012)
 	fail("Timed out at segment %s"%i)

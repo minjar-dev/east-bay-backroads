@@ -16,7 +16,13 @@ The proof of concept is one polished solo drive from Crockett through Port Costa
 - In both sun and dusk, read the edge, crest and next bend from the chase camera. Check frame pacing through the whole drive.
 - Spend half an hour driving without objectives. Can the driver explain a mistake, try a different line and reproduce the improvement?
 
-These are design targets. The [art bible](docs/art-bible.md) holds the palette values and the [handling spec](docs/handling-spec.md) holds provisional tuning values.
+The [art bible](docs/art-bible.md) holds the palette values and the [handling spec](docs/handling-spec.md) holds provisional tuning values.
+
+## McEwen handling check · Dec 29
+
+The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120 FPS. At the same gate, cautious reached 57.04 mph and smooth reached 60.11 mph. Early full throttle reached 64.23 mph but put a wheel on the shoulder for 17 ticks. A 0.708 s lift kept the exit clean at 58.39 mph.
+
+Keep 50 ms tire relaxation. F3 still uses provisional wheel torque. Repeat with gears and boost, then check whether a driver can feel the need to lift on a controller.
 
 ## Still open
 
@@ -24,13 +30,28 @@ Decide whether the first formal mode needs a timer, personal bests or a ghost, h
 
 Keep traffic, police, multiplayer, story, damage, a garage economy and continuous day/night or weather changes outside the proof of concept.
 
-## Coordinator queue / known issues (CC, Dec 29)
-- Queue: brake+controller -> FPS profile/fix (target 60) -> M3 handling slices -> style slices (docs/style-spec.md).
-- FPS <30 since full road; profile before optimizing, foliage fade + shadow cap likely.
-- Verify road coverage everywhere + off-road height-follow on full-segment drive.
-- docs/STATUS.md on main is superseded by this root STATUS.md; delete on merge.
+## Coordinator queue and known issues
+
+**Merged Dec 29, 2026** in `fec5bb0` from `m3/chassis`. Main now includes
+the [chassis](docs/m3-chassis.md), [tires and steering](docs/m3-tires.md),
+[braking and controller input](docs/m3-input.md), design docs and a single
+directional shadow map. The [McEwen benchmark](docs/m3-performance.md)
+recorded **10.35 ms P95** and **10.48 ms** on repeat at 1280×720 on the
+NVIDIA T500. Both runs met the 16.67 ms target in a fixed F3 view.
+Frame pacing over the full drive still needs a check.
+
+### Completed queue
+
+- **docs/polish** — Done. Updated the [README](README.md) and [coupe notes](docs/astra-coupe.md). Merged into main in `09d99a1`.
+- **m3/tuning** — Done. Recorded the [three McEwen exits](docs/m3-three-exit.md) against the [handling ranges](docs/handling-spec.md). Merged into main in `f70d4a4`.
+- **style/outlines** — S1 done on this branch. Added car and roadside outlines and indigo cel shadows. Checked California Gold and Last Light chase views against the [dusk concept](docs/art/concepts/carquinez/mcewen-anime-cel-dusk-01.jpg).
 
 ### Style S1 review — Dec 29
 - [Ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) ready for CC/James review on `style/outlines`. California Gold stays default. Use `-- --last-light` for the dusk preview.
 - McEwen fixed F3 worst P95 was 6.38 ms against 16.67 ms. Both GPU checks, eight headless Godot tests and 122 Python tests passed. Whole-drive pacing remains open.
 - Next style slice is the Last Light sky and sun match.
+### Open checks
+
+- Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
+- Follow the [physical controller checks](docs/m3-input.md) from Port Costa onto McEwen. Capture intermediate HUD readings, braking to a stop and explicit reverse.
+- Correct the F3 HUD hint that still says “Space · push”. **Space brakes** in both modes. See the [controls](README.md#controls).
