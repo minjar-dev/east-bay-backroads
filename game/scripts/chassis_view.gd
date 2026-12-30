@@ -5,12 +5,15 @@ const Chassis := preload("res://scripts/chassis.gd")
 @onready var start := car.global_transform
 var camera := Camera3D.new()
 var panel := Label.new()
+var effects := preload("res://scripts/drift_fx.gd").new()
 
 func _ready() -> void:
 	top_level = true
 	add_child(camera)
 	camera.current = true
 	camera.fov = 60
+	add_child(effects)
+	effects.setup(camera)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	panel.position = Vector2(20, 47)
@@ -19,8 +22,9 @@ func _ready() -> void:
 	_physics_process(0)
 	reset_physics_interpolation()
 
-func _physics_process(_delta: float) -> void:
-	car.controls.sample(-car.linear_velocity.dot(car.global_basis.z),_delta)
+func _physics_process(delta: float) -> void:
+	var speed := -car.linear_velocity.dot(car.global_basis.z)
+	car.controls.sample(speed, delta)
 	car.keyboard_request = car.controls.keyboard
 	car.steer_request = car.controls.steer
 	var forward := -car.global_basis.z
@@ -28,6 +32,7 @@ func _physics_process(_delta: float) -> void:
 	if forward.length_squared() > 0.001:
 		camera.global_position = car.global_position - forward.normalized() * 5.5 + Vector3.UP * 1.8
 		camera.look_at(car.global_position + Vector3.UP * 0.35)
+	effects.step(delta, speed, car.wheels)
 
 func _process(_delta: float) -> void:
 	panel.text = "M · auto/manual    Q/E · shift\n"
@@ -78,6 +83,7 @@ func _handle_key(key: Key) -> void:
 		KEY_R:
 			car.global_transform = start
 			car.reset_motion()
+			effects.clear()
 			car.reset_physics_interpolation()
 			_physics_process(0)
 			reset_physics_interpolation()

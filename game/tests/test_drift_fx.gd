@@ -1,0 +1,84 @@
+extends SceneTree
+
+const Effects := preload("res://scripts/drift_fx.gd")
+const Chassis := preload("res://scripts/chassis.gd")
+const DT := 1.0 / 120
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+func run() -> void:
+	var camera := Camera3D.new()
+	camera.fov = 60
+	root.add_child(camera)
+	var fx := Effects.new()
+	root.add_child(fx)
+	fx.setup(camera)
+	var tires: Array[Chassis.Wheel] = []
+	for i in 4:
+		var wheel := Chassis.Wheel.new()
+		wheel.contact = true
+		wheel.normal = Vector3.UP
+		wheel.load_n = 3000
+		wheel.tire.surface = "asphalt"
+		wheel.tire.angle_deg = 14 if i < 2 else 8
+		wheel.point.x = i
+		tires.append(wheel)
+	for i in 20:
+		fx.step(DT, 18, tires)
+	check(fx.puff_count == 0 and camera.fov == 60 and not fx.lines.visible, "clean cruise")
+	var rear := tires[2]
+	rear.tire.angle_deg = -12
+	for ground in ["air", "grass", "gravel", "dirt"]:
+		rear.tire.surface = ground
+		fx.step(DT, 20, tires)
+	rear.tire.surface = "paint"
+	rear.contact = false
+	fx.step(DT, 20, tires)
+	rear.contact = true
+	rear.load_n = 0
+	fx.step(DT, 20, tires)
+	rear.load_n = 2000
+	fx.step(DT, 5, tires)
+	fx.step(DT, -30, tires)
+	check(fx.puff_count == 0 and fx.mark_count == 0, "invalid contact or speed")
+	fx.step(DT, 25, tires)
+	check(camera.fov > 60 and camera.fov < 66 and fx.lines.visible, "speed effect eases in")
+	rear.point.z -= .5
+	fx.step(DT, 25, tires)
+	check(fx.puff_count > 0 and fx.mark_count == 1, "only rear left slipping on paint")
+	rear.contact = false
+	fx.step(DT, 25, tires)
+	rear.contact = true
+	rear.point.z -= .5
+	fx.step(DT, 25, tires)
+	rear.point.z -= 50
+	fx.step(DT, 25, tires)
+	check(fx.mark_count == 1, "no bridging missing contact or teleport")
+	tires[3].tire.angle_deg = 13
+	for tick in 720:
+		for w in tires:
+			w.point.z -= .25
+		fx.step(DT, 30, tires)
+	check(camera.fov > 65.9 and camera.fov <= 66, "capped FOV")
+	print("Sustained drift: ", fx.puff_count, " puffs, ", fx.mark_count, " marks, FOV ", camera.fov)
+	check(fx.puff_count > 0 and fx.puff_count <= 24 and fx.mark_count > 0 and fx.mark_count <= 160, "bounded trails")
+	for tick in 72:
+		fx.step(DT, -30, tires)
+	check(fx.puff_count == 0 and fx.mark_count > 0, "tracks outlast smoke")
+	for tick in 288:
+		fx.step(DT, 0, tires)
+	check(fx.mark_count == 0 and camera.fov == 60 and not fx.lines.visible, "fully expired")
+	fx.step(DT, 30, tires)
+	rear.point.z -= .5
+	fx.step(DT, 30, tires)
+	fx.clear()
+	check(fx.puff_count == 0 and fx.mark_count == 0 and camera.fov == 60 and not fx.lines.visible, "reset")
+	print("Drift FX failures: ", failures)
+	quit(int(failures != 0))

@@ -104,5 +104,19 @@ func run() -> void:
 	await tap(KEY_F3)
 	check_view(arcade, dusk)
 	check(count > 0 and world.find_children("*", "StaticBody3D", true, false).size() == count, "Collision duplication")
+	# Exercise the live camera after both mode and palette round trips.
+	var active := world.get_node("car")
+	var camera := root.get_camera_3d()
+	var initial := camera.fov
+	var fx = active.effects if arcade else camera.get_parent().effects
+	if arcade:
+		active.speed = 25.0
+	else:
+		active.linear_velocity = -active.global_basis.z * 25.0
+	for tick in 5:
+		await physics_frame
+	var enabled := "--no-drift-fx" not in args
+	check(fx.lines.visible == enabled, "Speed lines after F3")
+	check((camera.fov > initial) == enabled, "Speed FOV after F3")
 	print("Launch failures ", failures)
 	quit(1 if failures else 0)

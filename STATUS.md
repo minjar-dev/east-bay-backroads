@@ -36,8 +36,8 @@ Keep traffic, police, multiplayer, story, damage, a garage economy and continuou
 
 - **m3/make-it-obvious** merged in `57b0348`.
 - **m3/powertrain** merged in `7368a48` with gears, boost, 40/60 AWD and ABS.
-- **style/last-light** in R2 rebase against `7368a48`, pending CC/James review.
-- **style/drift-fx** next after CC/James merges R2.
+- **style/last-light** merged in `4cede85` with the full F4 dusk preset.
+- **style/drift-fx** is the final queue item. R3 integrates `4cede85` for CC/James review.
 
 ### Launch changes · Dec 30
 
@@ -71,7 +71,12 @@ Frame pacing over the full drive still needs a check.
 - R2 on `7368a48` keeps chassis and Gold as defaults. F3 toggles arcade. F4 switches the complete palette in either mode. [Gold](docs/art/shots/carquinez/chase-gold.png) → [Last Light](docs/art/shots/carquinez/chase-last-light.png) → [Gold return](docs/art/shots/carquinez/chase-gold-return.png) at McEwen 350. Both Gold PNGs matched a fresh render of main byte for byte.
 - Quiet T500 at 0% GPU preflight, 1280×720 Compatibility, VSync off, 45 warmup and 600 timed frames per sample. Fixed chassis P95 against 16.67 ms was 6.66 / 6.27 ms Gold and 6.00 / 6.20 ms Last Light. Initial medians were 4.87 and 4.66 ms (205 and 215 FPS).
 - R2 passed 122 Python tests, 15 headless Godot checks including the 462-point drive, both GPU style checks and the F4 capture. At 30/60/120 FPS, cautious and smooth stayed paved at 24.560 and 25.964 m/s. Early reached 27.795 m/s with 17 shoulder ticks. A 0.725 s lift kept the exit clean.
-- Next style slice is drift smoke, tire marks and speed lines.
+
+### Style S3 review — Dec 30
+
+- [R3 drift frames and measurements](docs/style-drift-fx.md) combine the powertrain, full Last Light preset and drift effects. The default chassis emits smoke and marks on rear slip. Both modes have speed lines and FOV easing. `--no-drift-fx` disables all three effects.
+- Quiet T500 at 1280×720, 45 warmup and 600 timed frames per sample. Gold drift P95 was 8.47 / 8.61 ms and Last Light was 9.01 / 8.82 ms. Fixed chassis P95 was 6.06 / 6.21 ms Gold and 6.09 / 6.20 ms Last Light. Worst quiet P95 left 7.66 ms under the 16.67 ms budget.
+- All 122 Python tests and 21 headless Godot runs passed, plus both GPU style checks and the live F4 capture. The arcade drive finished 462 points at tick 52,228 with 2.236 m peak lateral error. At 30/60/120 FPS, cautious and smooth reached 24.560 and 25.964 m/s on pavement. Early reached 27.795 m/s with 17 shoulder ticks. A 0.725 s lift kept the exit paved at 24.790 m/s.
 
 ### Open checks
 

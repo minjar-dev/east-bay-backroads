@@ -13,7 +13,7 @@ NOTE: concept frames show real badges/models — reference only. Shipping cars f
 ## Implementation slices (after input/perf)
 S1: Outline pass (inverted hull or postprocess edge) on car + scatter; colored shadow tint in cel shader.
 S2: Last Light preset match to anime frames (sky bands, fog color, sun angle) + screenshot vs concept.
-S3: Drift smoke particles (outlined puff sprites), tire marks, speed-line FOV effect at high speed.
+S3: [Outlined drift smoke, tire marks and speed-line FOV](style-drift-fx.md) with chase frames and P95 results.
 S4: Halftone accent shader for sky/shadow transition (optional, perf-gated).
 
 ## Definition of done per slice
