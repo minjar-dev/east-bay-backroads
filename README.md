@@ -72,6 +72,11 @@ In the chassis preview, **R** resets to where you entered the preview,
 **T** spins the wheels, and **F3** restarts in arcade. The handbrake acts
 on the rear wheels in the preview and slows the whole car in arcade.
 
+F3 starts in automatic. Press **M** or **D-pad up** to switch to sequential
+manual. Shift down/up with **Q/E** or the **left/right bumpers**. The HUD
+shows gear, RPM, boost and ABS status. See the [powertrain checks](docs/m3-powertrain.md)
+for acceleration, braking and the McEwen exits.
+
 ## Checks
 
 Run the offline Python tests from the repository root. After importing the
