@@ -18,6 +18,10 @@ const Steering := preload("res://scripts/steering.gd")
 @export_range(.5,1,.01) var load_exponent := .92
 @export_range(.5,4,.1) var wheel_inertia := 1.3
 const Controls := preload("res://scripts/controls.gd")
+const Powertrain := preload("res://scripts/powertrain.gd")
+@export var powertrain := Powertrain.new()
+@export var drag_n_per_mps2 := .56
+@export var rolling_coefficient := .012
 var controls := Controls.new()
 var steering := Steering.new()
 var steer_request := 0.0
@@ -49,6 +53,7 @@ var model := Coupe.new()
 
 func _ready() -> void:
 	mass = 1325.0
+	powertrain.reset(-linear_velocity.dot(basis.z) / Coupe.R)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3.ZERO
 	inertia = Vector3(2050, 2250, 600)
@@ -101,6 +106,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			sideslip_deg, state.angular_velocity.dot(pose.basis.y), state.step)
 	var up := pose.basis.y
 	var space := state.get_space_state()
+	if tires_enabled:
+		var speeds := Vector4(wheels[0].tire.omega, wheels[1].tire.omega,
+				wheels[2].tire.omega, wheels[3].tire.omega)
+		powertrain.step(controls, speeds, state.step, -local.z / Coupe.R)
+		var planar := state.linear_velocity.slide(Vector3.UP)
+		state.apply_central_force(-planar * planar.length() * drag_n_per_mps2)
 	var pitch_delta := 0.0
 	var supported := true
 	for w in wheels:
@@ -141,8 +152,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		hub.position.y = Coupe.R + w.compression - w.sag
 		hub.rotation.y = steer if i < 2 else 0.0
 		if tires_enabled:
-			w.tire.drive_nm = controls.drive()*3200*(.20 if i < 2 else .30)
-			w.tire.brake_nm = controls.braking(i >= 2)
+			w.tire.drive_nm = powertrain.drive_nm[i]
+			w.tire.brake_nm = powertrain.brake_nm[i] + rolling_coefficient * w.load_n * Coupe.R
+			var service_only := controls.brake > 0 and not (i >= 2 and controls.handbrake)
+			w.tire.abs_slip = powertrain.abs_slip if powertrain.abs_enabled and service_only else 0.0
 			_apply_tire(state, w, hub.rotation.y)
 			hub.get_child(0).rotation.x = w.tire.spin
 
@@ -202,9 +215,13 @@ func reset_motion() -> void:
 	reset_pending = true
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+	powertrain.reset(0)
 	controls = Controls.new()
 	steering = Steering.new()
 	for w in wheels:
+		w.tire.drive_nm = 0
+		w.tire.brake_nm = 0
+		w.tire.abs_slip = 0
 		w.tire.omega = 0
 		w.tire.spin = 0
 		w.tire.step(Vector2.ZERO,0,"air",0)

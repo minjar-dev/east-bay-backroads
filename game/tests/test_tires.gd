@@ -48,6 +48,10 @@ func run() -> void:
 	ground.add_child(plane)
 	root.add_child(ground)
 	var car := Chassis.new()
+	# Isolate free rolling from the F3 coast losses. Keep normal tire forces.
+	car.drag_n_per_mps2 = 0
+	car.rolling_coefficient = 0
+	car.powertrain.overrun_nm = 0
 	car.position.y = .5
 	car.linear_velocity = Vector3.FORWARD * 16
 	root.add_child(car)

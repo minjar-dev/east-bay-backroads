@@ -46,10 +46,6 @@ func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 func drive() -> float:
 	return -.35 if reverse else throttle
 
-# Provisional total wheel torque in Nm, split between two wheels per axle.
-func braking(rear: bool) -> float:
-	return maxf(2200 if rear and handbrake else 0, brake*4600*(.175 if rear else .325))
-
 func arcade_speed(speed: float, accel: float, decel: float, drag: float, dt: float) -> float:
 	if brake > 0 or handbrake:
 		return move_toward(speed,0,decel*maxf(brake,.5 if handbrake else 0)*dt)
