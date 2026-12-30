@@ -1,6 +1,7 @@
 extends Node3D
 
 @export var use_cel_shader: bool = true
+@export var show_roadside: bool = true
 
 # California Gold preset (docs/art-bible.md, picked Dec 29 2026)
 const GRASS_COLOR: Color = Color(0.922, 0.639, 0.278)  # #EBA347
@@ -12,6 +13,11 @@ func _ready() -> void:
 	_load_road()
 	_spawn_car()
 	_add_environment()
+	if show_roadside:
+		var roadside := preload("res://scripts/roadside.gd").new()
+		roadside.name = "Roadside"
+		add_child(roadside)
+		roadside.build($car, use_cel_shader)
 
 func _build_ground() -> void:
 	# Terrain mesh built from SRTM DEM (tools/build_terrain.py). Replaces the
