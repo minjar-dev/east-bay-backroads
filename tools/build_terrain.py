@@ -10,13 +10,14 @@ Prints vertex count, triangle count, terrain elevation range and mesh extent.
 Standard library only (no new dependencies, per AGENTS.md).
 
 Interpolation note: SRTM1 cells are ~24 m E-W x 31 m N-S at 38 N. We resample
-to a 15 m regular grid by bilinear interpolation. This is fine for
+to a 7.5 m regular grid by bilinear interpolation. This is fine for
 visualization (hill shape) but not for measurement; elevation values are
 approximate between sampled cells.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import argparse
 import array
 import json
@@ -27,7 +28,7 @@ from pathlib import Path
 
 EARTH_RADIUS_M = 6_371_000.0
 VOID = -32768  # SRTM no-data/void sentinel
-DEFAULT_RESOLUTION_M = 15.0
+DEFAULT_RESOLUTION_M = 7.5
 DEFAULT_MARGIN_M = 500.0  # margin around the road bbox
 DEFAULT_CORRIDOR_M = 30.0   # carving corridor half-width around centerline
 DEFAULT_INNER_M = 12.0      # full carve within this distance
@@ -290,6 +291,77 @@ def carve_vertex(
     return terrain_elev * (1.0 - b) + target_elev * b
 
 
+Point = tuple[float, float, float]
+
+
+def clip(poly: list[Point], a: int, b: int, limit: float) -> list[Point]:
+    """Clip (column, row, height) to a*column + b*row <= limit."""
+    if not poly:
+        return []
+    out = []
+    x, z, y = poly[-1]
+    d = a*x + b*z - limit
+    for u, v, h in poly:
+        e = a*u + b*v - limit
+        if (d > 0) != (e > 0):
+            t = d / (d - e)
+            out.append((x+t*(u-x), z+t*(v-z), y+t*(h-y)))
+        if e <= 0:
+            out.append((u, v, h))
+        x, z, y, d = u, v, h, e
+    return out
+
+
+def clear_faces(grid: list[Point], cols: int, faces: Iterable[list[Point]],
+                gap: float) -> None:
+    """Bound the affine height difference over every overlap, including edges."""
+    x0, _, z0 = grid[0]
+    dx, dz = grid[1][0] - x0, z0 - grid[cols][2]
+    drops: dict[int, float] = {}
+    for face in faces:
+        poly = [((x-x0)/dx, (z0-z)/dz, y) for x, y, z in face]
+        us, vs, _ = zip(*poly)
+        if min(us) < 0 or min(vs) < 0 or max(us) >= cols-1 or max(vs) >= len(grid)//cols-1:
+            raise ValueError("Road corridor outside terrain. Increase --margin.")
+        for r in range(int(min(vs)), int(max(vs))+1):
+            strip = clip(clip(poly, 0, -1, -r), 0, 1, r+1)
+            for c in range(int(min(us)), int(max(us))+1):
+                cell = clip(clip(strip, -1, 0, -c), 1, 0, c+1)
+                i = r*cols + c
+                for sign, corner in ((1, i), (-1, i+cols+1)):
+                    overlap = clip(cell, sign, sign, sign*(r+c+1))
+                    if not overlap:
+                        continue
+                    # Plane through the shared diagonal and the opposite corner.
+                    east, south = grid[i+1][1], grid[i+cols][1]
+                    origin = grid[corner][1]
+                    if sign < 0:
+                        origin = east + south - origin
+                    excess = max(origin + (u-c)*(east-origin) + (v-r)*(south-origin)
+                                 - h + gap for u, v, h in overlap)
+                    if excess > 0:
+                        for j in (corner, i+1, i+cols):
+                            drops[j] = max(drops.get(j, 0.0), excess)
+    for j, drop in drops.items():
+        x, y, z = grid[j]
+        grid[j] = x, y-drop, z
+
+
+def corridor_faces(segments: list[tuple[Point, Point]], radius: float) -> Iterable[list[Point]]:
+    """Segment strips with conservative square caps enclosing round ends."""
+    for (x, z, y), (u, v, h) in segments:
+        length = math.hypot(u-x, v-z)
+        if not length:
+            continue
+        a, b = radius*(u-x)/length, radius*(v-z)/length
+        left, right = (x-b, y, z+a), (x+b, y, z-a)
+        end_l, end_r = (u-b, h, v+a), (u+b, h, v-a)
+        yield [left, right, end_r, end_l]
+        for l, r, direction in ((left, right, -1), (end_l, end_r, 1)):
+            yield [l, r, (r[0]+direction*a, r[1], r[2]+direction*b),
+                   (l[0]+direction*a, l[1], l[2]+direction*b)]
+
+
 def heightmap_grid(
     bbox: tuple[float, float, float, float],
     resolution_m: float,
@@ -384,7 +456,7 @@ def vertex_normal(
             if zp and zm:
                 tz = (zm[0] - zp[0], zm[1] - zp[1], zm[2] - zp[2])  # north - south
             elif zp:
-                tz = (cz - zp[0], cy - zp[1], cz - zp[2])
+                tz = (cx - zp[0], cy - zp[1], cz - zp[2])
             elif zm:
                 tz = (zm[0] - cx, zm[1] - cy, zm[2] - cz)
             else:
@@ -561,7 +633,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--resolution", type=float, default=DEFAULT_RESOLUTION_M,
-        help="grid spacing in meters (default: 15.0)",
+        help="grid spacing in meters (default: 7.5)",
     )
     parser.add_argument(
         "--margin", type=float, default=DEFAULT_MARGIN_M,
@@ -581,6 +653,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="terrain sits this much below road inside corridor in meters "
              "(default: 0.05)",
     )
+    parser.add_argument("--road-meta", type=Path, default=Path("data/m1_road.meta.json"))
     return parser.parse_args(argv)
 
 
@@ -588,7 +661,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     # Road origin (shared local frame with build_road.py).
-    lat0, lon0 = load_meta_origin(Path("data/m1_road.meta.json"))
+    lat0, lon0 = load_meta_origin(args.road_meta)
+    width = json.loads(args.road_meta.read_text())["width_m"]
 
     # Road bbox + margin -> terrain bbox.
     road_bbox = load_centerline_bbox(Path(args.centerline))
@@ -627,36 +701,31 @@ def main(argv: list[str] | None = None) -> int:
         segments.append(((x0, z0, e0), (x1, z1, e1)))
 
     # Carve terrain toward road elevation within corridor; recompute normals.
-    carved_count = 0
-    worst_delta_before = -math.inf
-    worst_delta_after = -math.inf
-    for idx in range(len(coords)):
+    # Index only vertices within the expanded bounding box of each segment.
+    west, _, north = coords[0]
+    dx, dz = coords[1][0]-west, north-coords[cols][2]
+    nearby: dict[int, list[tuple[Point, Point]]] = {}
+    pad = args.corridor_m
+    for start, end in segments:
+        x, z, _ = start
+        u, v, _ = end
+        for r in range(max(0, int((north-max(z,v)-pad)/dz)),
+                       min(rows, int((north-min(z,v)+pad)/dz)+1)):
+            for c in range(max(0, int((min(x,u)-pad-west)/dx)),
+                           min(cols, int((max(x,u)+pad-west)/dx)+1)):
+                nearby.setdefault(r*cols+c, []).append((start, end))
+    gap = max(0.05, args.offset_m) + 0.01  # float32 export margin
+    for idx, candidates in nearby.items():
         x, y, z = coords[idx]
-        road_elev = None
-        # Find road elevation at nearest segment for reporting.
-        dist, seg_idx = nearest_segment(x, z, segments)
-        if dist <= args.corridor_m:
-            (x0, z0, e0), (x1, z1, e1) = segments[seg_idx]
-            dx = x1 - x0
-            dz = z1 - z0
-            seg_len_sq = dx * dx + dz * dz
-            if seg_len_sq == 0.0:
-                road_elev = e0
-            else:
-                t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
-                t = max(0.0, min(1.0, t))
-                road_elev = e0 + t * (e1 - e0)
-        if road_elev is not None:
-            delta_before = y - road_elev
-            worst_delta_before = max(worst_delta_before, delta_before)
-            new_y = carve_vertex(y, x, z, segments,
-                                 args.inner_m, args.corridor_m, args.offset_m)
-            coords[idx] = (x, new_y, z)
-            elevs[idx] = new_y
-            carved_count += 1
-            delta_after = new_y - road_elev
-            worst_delta_after = max(worst_delta_after, delta_after)
+        coords[idx] = x, carve_vertex(y, x, z, candidates, args.inner_m, pad, gap), z
 
+    from build_road import ribbon_geometry
+    positions, triangles, _, _ = ribbon_geometry(raw_coords, road_elevs, lat0, lon0, width)
+    ribbon = list(zip(positions[::3], positions[1::3], positions[2::3]))
+    clear_faces(coords, cols, corridor_faces(segments, width/2 + 1), gap)
+    clear_faces(coords, cols, ([ribbon[j] for j in triangles[i:i+3]]
+                               for i in range(0, len(triangles), 3)), gap)
+    elevs = [point[1] for point in coords]
     normals = vertex_normal(coords, rows, cols)
 
     # UVs: u along-track (col), v cross-track (row).
@@ -702,7 +771,9 @@ def main(argv: list[str] | None = None) -> int:
     write_gltf(gltf, buffer, out_path)
 
     meta_path = out_path.with_suffix(".meta.json")
-    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    meta.update(rows=rows, cols=cols, x_min=west, z_max=north, dx=dx, dz=dz,
+                heights=[round(y, 5) for y in elevs], attribution="© OpenStreetMap contributors")
+    meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
 
     extent_x = max(v[0] for v in coords) - min(v[0] for v in coords)
     extent_z = max(v[2] for v in coords) - min(v[2] for v in coords)
@@ -711,11 +782,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"triangles: {len(indices)//3}")
     print(f"terrain elevation: {elev_min:.1f} m to {elev_max:.1f} m")
     print(f"mesh extent: {extent_x:.1f} m (x/east) x {extent_z:.1f} m (z/north)")
-    if carved_count > 0:
-        print(f"carved vertices: {carved_count}")
-        print(f"corridor delta before: max terrain-road = {worst_delta_before:+.2f} m")
-        print(f"corridor delta after:  max terrain-road = {worst_delta_after:+.2f} m")
-        print(f"target: terrain <= road - {args.offset_m:.2f} m inside {args.inner_m} m")
+    print(f"clearance bound: {gap:.3f} m within {width/2+1:.2f} m and under ribbon")
     print(f"wrote {out_path} and {meta_path}")
     return 0
 
