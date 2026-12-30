@@ -16,6 +16,6 @@ godot --headless --path game --fixed-fps 60 --script ../tools/tests/coupe_drive.
 godot --path game --fixed-fps 60 --script ../tools/tests/coupe_drive.gd
 ```
 
-The last command needs a display. It saves user://McEwen.png and prints the resolved path. Keep Godot focused and leave the keyboard alone during the run. The test uses W/S/A/D events with the live controller and makes a multi-point turn at the sharpest junction. It checks sampled heights every ten ticks, wheel travel every tick, and prints a hash of the car and camera trace. To compare with the original car, run the same script against the unmodified project with the same generated assets and append `-- --baseline`.
+The last command needs a display. It saves user://McEwen.png and prints the resolved path. Keep Godot focused and leave the keyboard alone during the run. The test uses W/S/A/D and V for explicit reverse with the M3 controller and makes a multi-point turn at the sharpest junction. It checks sampled heights every ten ticks, wheel travel every tick, and prints a hash of the car and camera trace. Append `-- --baseline` to record the controller trace without the wheel checks. Use the same M3 controller and generated assets on both runs.
 
 Wheel contact is relative to the controller's road and terrain sampler. Terrain triangles can cover parts of the ribbon independently of the car. The visual wheel offsets do not change collision or steering physics.
