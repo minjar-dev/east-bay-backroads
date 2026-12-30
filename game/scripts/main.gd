@@ -1,6 +1,7 @@
 extends Node3D
 
 @export var ground_size: float = 2000.0
+@export var use_cel_shader: bool = false
 
 # California Gold preset (docs/art-bible.md, picked Dec 29 2026)
 const GRASS_COLOR: Color = Color(0.922, 0.639, 0.278)  # #EBA347
@@ -49,8 +50,11 @@ func _load_road() -> void:
 
 	# Asphalt shader with procedural edge lines + center dashes from UVs.
 	var road_shader: ShaderMaterial = ShaderMaterial.new()
-	road_shader.shader = load("res://assets/road_asphalt.gdshader")
-	road_shader.set_shader_parameter("base_color", ROAD_COLOR)
+	if use_cel_shader:
+		road_shader.shader = load("res://assets/cel_shader.gdshader")
+	else:
+		road_shader.shader = load("res://assets/road_asphalt.gdshader")
+		road_shader.set_shader_parameter("base_color", ROAD_COLOR)
 
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
@@ -77,6 +81,8 @@ func _spawn_car() -> void:
 	# Visible car color (contrasting, not default gray).
 	var car_mat: StandardMaterial3D = StandardMaterial3D.new()
 	car_mat.albedo_color = Color(0.878, 0.251, 0.125)  # #E04020
+	if use_cel_shader:
+		car_mat.shader = load("res://assets/cel_shader.gdshader")
 	car_mesh.material_override = car_mat
 
 	car.add_child(car_mesh)

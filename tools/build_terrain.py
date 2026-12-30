@@ -29,6 +29,9 @@ EARTH_RADIUS_M = 6_371_000.0
 VOID = -32768  # SRTM no-data/void sentinel
 DEFAULT_RESOLUTION_M = 15.0
 DEFAULT_MARGIN_M = 500.0  # margin around the road bbox
+DEFAULT_CORRIDOR_M = 30.0   # carving corridor half-width around centerline
+DEFAULT_INNER_M = 12.0      # full carve within this distance
+DEFAULT_OFFSET_M = 0.05     # terrain sits this much below road inside corridor
 LAT_DEG_M = 111_132.0  # approx meters per degree of latitude
 
 
@@ -195,6 +198,96 @@ def terrain_bbox(
     d_lat = margin_m / LAT_DEG_M
     d_lon = margin_m / m_per_deg_lon if m_per_deg_lon > 0 else 0.0
     return (south - d_lat, west - d_lon, north + d_lat, east + d_lon)
+
+
+def project_latlon(
+    lat: float, lon: float, lat0: float, lon0: float
+) -> tuple[float, float]:
+    """Project (lat, lon) into local (x_east, z_north) meters relative to origin.
+
+    Same equirectangular convention as build_road.py / equirectangular_project.
+    """
+    lat0_rad = math.radians(lat0)
+    x = math.radians(lon - lon0) * math.cos(lat0_rad) * EARTH_RADIUS_M
+    z = math.radians(lat - lat0) * EARTH_RADIUS_M
+    return x, z
+
+
+def blend_factor(dist: float, inner_m: float, corridor_m: float) -> float:
+    """Blend factor for terrain carving at distance from centerline.
+
+    Returns 1.0 (full carve) at or inside inner_m, 0.0 (no carve) at or
+    outside corridor_m, and a smooth cosine falloff in between.
+    """
+    if dist <= inner_m:
+        return 1.0
+    if dist >= corridor_m:
+        return 0.0
+    # Smoothstep from 1.0 at inner_m to 0.0 at corridor_m.
+    t = (dist - inner_m) / (corridor_m - inner_m)
+    return 1.0 - (3.0 * t * t - 2.0 * t * t * t)
+
+
+def nearest_segment(
+    x: float, z: float, segments: list[tuple[tuple[float, float, float], tuple[float, float, float]]]
+) -> tuple[float, int]:
+    """Return (distance, segment_index) of the nearest centerline segment to (x, z).
+
+    Each segment is ((x0, z0, elev0), (x1, z1, elev1)). Distance is the
+    perpendicular distance to the segment, clamped to its endpoints.
+    """
+    best_dist = math.inf
+    best_idx = 0
+    for i, ((x0, z0, _e0), (x1, z1, _e1)) in enumerate(segments):
+        dx = x1 - x0
+        dz = z1 - z0
+        seg_len_sq = dx * dx + dz * dz
+        if seg_len_sq == 0.0:
+            d = math.hypot(x - x0, z - z0)
+        else:
+            t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
+            t = max(0.0, min(1.0, t))
+            px = x0 + t * dx
+            pz = z0 + t * dz
+            d = math.hypot(x - px, z - pz)
+        if d < best_dist:
+            best_dist = d
+            best_idx = i
+    return best_dist, best_idx
+
+
+def carve_vertex(
+    terrain_elev: float,
+    x: float,
+    z: float,
+    segments: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
+    inner_m: float,
+    corridor_m: float,
+    offset_m: float,
+) -> float:
+    """Carve a single terrain vertex toward the road.
+
+    Blends terrain elevation toward (road elevation - offset_m) using the
+    blend factor based on distance to the nearest centerline segment.
+    Returns the new elevation.
+    """
+    dist, seg_idx = nearest_segment(x, z, segments)
+    b = blend_factor(dist, inner_m, corridor_m)
+    if b <= 0.0:
+        return terrain_elev
+    (x0, z0, e0), (x1, z1, e1) = segments[seg_idx]
+    # Interpolate road elevation along the segment at the closest point.
+    dx = x1 - x0
+    dz = z1 - z0
+    seg_len_sq = dx * dx + dz * dz
+    if seg_len_sq == 0.0:
+        road_elev = e0
+    else:
+        t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
+        t = max(0.0, min(1.0, t))
+        road_elev = e0 + t * (e1 - e0)
+    target_elev = road_elev - offset_m
+    return terrain_elev * (1.0 - b) + target_elev * b
 
 
 def heightmap_grid(
@@ -474,6 +567,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--margin", type=float, default=DEFAULT_MARGIN_M,
         help="margin around road bbox in meters (default: 500.0)",
     )
+    parser.add_argument(
+        "--corridor-m", type=float, default=DEFAULT_CORRIDOR_M,
+        help="carving corridor half-width around centerline in meters "
+             "(default: 30.0)",
+    )
+    parser.add_argument(
+        "--inner-m", type=float, default=DEFAULT_INNER_M,
+        help="full carve distance from centerline in meters (default: 12.0)",
+    )
+    parser.add_argument(
+        "--offset-m", type=float, default=DEFAULT_OFFSET_M,
+        help="terrain sits this much below road inside corridor in meters "
+             "(default: 0.05)",
+    )
     return parser.parse_args(argv)
 
 
@@ -505,6 +612,50 @@ def main(argv: list[str] | None = None) -> int:
 
     rows, cols, coords, elevs = heightmap_grid(
         bbox, args.resolution, lat0, lon0, get_elev)
+
+    # Load centerline and project to local-meter segments with elevations.
+    data = json.loads(Path(args.centerline).read_text())
+    feats = data["features"][0]
+    raw_coords = feats["geometry"]["coordinates"]  # [[lon, lat], ...]
+    road_elevs = feats["properties"]["elevation_m"]
+    segments: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
+    for i in range(len(raw_coords) - 1):
+        x0, z0 = project_latlon(raw_coords[i][1], raw_coords[i][0], lat0, lon0)
+        x1, z1 = project_latlon(raw_coords[i + 1][1], raw_coords[i + 1][0], lat0, lon0)
+        e0 = road_elevs[i] if i < len(road_elevs) else 0.0
+        e1 = road_elevs[i + 1] if i + 1 < len(road_elevs) else 0.0
+        segments.append(((x0, z0, e0), (x1, z1, e1)))
+
+    # Carve terrain toward road elevation within corridor; recompute normals.
+    carved_count = 0
+    worst_delta_before = -math.inf
+    worst_delta_after = -math.inf
+    for idx in range(len(coords)):
+        x, y, z = coords[idx]
+        road_elev = None
+        # Find road elevation at nearest segment for reporting.
+        dist, seg_idx = nearest_segment(x, z, segments)
+        if dist <= args.corridor_m:
+            (x0, z0, e0), (x1, z1, e1) = segments[seg_idx]
+            dx = x1 - x0
+            dz = z1 - z0
+            seg_len_sq = dx * dx + dz * dz
+            if seg_len_sq == 0.0:
+                road_elev = e0
+            else:
+                t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
+                t = max(0.0, min(1.0, t))
+                road_elev = e0 + t * (e1 - e0)
+        if road_elev is not None:
+            delta_before = y - road_elev
+            worst_delta_before = max(worst_delta_before, delta_before)
+            new_y = carve_vertex(y, x, z, segments,
+                                 args.inner_m, args.corridor_m, args.offset_m)
+            coords[idx] = (x, new_y, z)
+            elevs[idx] = new_y
+            carved_count += 1
+            delta_after = new_y - road_elev
+            worst_delta_after = max(worst_delta_after, delta_after)
 
     normals = vertex_normal(coords, rows, cols)
 
@@ -560,7 +711,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"triangles: {len(indices)//3}")
     print(f"terrain elevation: {elev_min:.1f} m to {elev_max:.1f} m")
     print(f"mesh extent: {extent_x:.1f} m (x/east) x {extent_z:.1f} m (z/north)")
-    print(f"road elevation range: 23.0 m to 201.6 m")
+    if carved_count > 0:
+        print(f"carved vertices: {carved_count}")
+        print(f"corridor delta before: max terrain-road = {worst_delta_before:+.2f} m")
+        print(f"corridor delta after:  max terrain-road = {worst_delta_after:+.2f} m")
+        print(f"target: terrain <= road - {args.offset_m:.2f} m inside {args.inner_m} m")
     print(f"wrote {out_path} and {meta_path}")
     return 0
 

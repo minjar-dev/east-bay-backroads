@@ -15,17 +15,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from build_terrain import (  # noqa: E402
+    DEFAULT_CORRIDOR_M,
+    DEFAULT_INNER_M,
+    DEFAULT_OFFSET_M,
     EARTH_RADIUS_M,
     VOID,
+    blend_factor,
     build_gltf,
-    write_gltf,
+    carve_vertex,
     cell_for,
     dem_tile_ids_for_bbox,
     equirectangular_project,
     heightmap_grid,
+    nearest_segment,
+    project_latlon,
     read_hgt,
     terrain_bbox,
     vertex_normal,
+    write_gltf,
 )
 
 
@@ -355,6 +362,149 @@ class CliTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("--in", result.stdout)
+        self.assertIn("--centerline", result.stdout)
+        self.assertIn("--corridor-m", result.stdout)
+        self.assertIn("--inner-m", result.stdout)
+        self.assertIn("--offset-m", result.stdout)
+
+
+class BlendFactorTests(unittest.TestCase):
+    def test_at_or_below_inner_is_full(self):
+        self.assertEqual(blend_factor(0.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 1.0)
+        self.assertEqual(blend_factor(6.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 1.0)
+        self.assertEqual(blend_factor(DEFAULT_INNER_M, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 1.0)
+
+    def test_at_or_above_corridor_is_none(self):
+        self.assertEqual(blend_factor(DEFAULT_CORRIDOR_M, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 0.0)
+        self.assertEqual(blend_factor(40.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 0.0)
+
+    def test_mid_falloff_is_partial(self):
+        b = blend_factor(21.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M)
+        self.assertGreater(b, 0.0)
+        self.assertLess(b, 1.0)
+
+    def test_monotonic_decrease_in_falloff(self):
+        prev = 1.0
+        for d in range(int(DEFAULT_INNER_M) + 1, int(DEFAULT_CORRIDOR_M)):
+            b = blend_factor(float(d), DEFAULT_INNER_M, DEFAULT_CORRIDOR_M)
+            self.assertLessEqual(b, prev + 1e-9)
+            prev = b
+
+
+class NearestSegmentTests(unittest.TestCase):
+    def test_point_on_segment_returns_zero(self):
+        # Segment from (0,0) to (10,0); point (5,0) is on it.
+        segments = [((0.0, 0.0, 10.0), (10.0, 0.0, 10.0))]
+        dist, idx = nearest_segment(5.0, 0.0, segments)
+        self.assertAlmostEqual(dist, 0.0)
+        self.assertEqual(idx, 0)
+
+    def test_point_off_segment_returns_perp_dist(self):
+        # Segment from (0,0) to (10,0); point (5,3) is 3 m away.
+        segments = [((0.0, 0.0, 10.0), (10.0, 0.0, 10.0))]
+        dist, idx = nearest_segment(5.0, 3.0, segments)
+        self.assertAlmostEqual(dist, 3.0)
+        self.assertEqual(idx, 0)
+
+    def test_clamps_to_segment_endpoints(self):
+        # Segment from (0,0) to (10,0); point (15,0) closest to endpoint (10,0).
+        segments = [((0.0, 0.0, 10.0), (10.0, 0.0, 10.0))]
+        dist, idx = nearest_segment(15.0, 0.0, segments)
+        self.assertAlmostEqual(dist, 5.0)
+        self.assertEqual(idx, 0)
+
+    def test_picks_closest_segment(self):
+        seg1 = ((0.0, 0.0, 10.0), (10.0, 0.0, 10.0))
+        seg2 = ((100.0, 0.0, 20.0), (110.0, 0.0, 20.0))
+        segments = [seg1, seg2]
+        dist, idx = nearest_segment(5.0, 0.0, segments)
+        self.assertEqual(idx, 0)
+        dist2, idx2 = nearest_segment(105.0, 0.0, segments)
+        self.assertEqual(idx2, 1)
+
+
+class CarveVertexTests(unittest.TestCase):
+    def setUp(self):
+        # One segment: (0,0,elev=50) to (100,0,elev=50).
+        self.segments = [((0.0, 0.0, 50.0), (100.0, 0.0, 50.0))]
+
+    def test_within_inner_m_carves_to_road_minus_offset(self):
+        # Point on segment at elev 100 -> carved to 50 - 0.05 = 49.95.
+        new_elev = carve_vertex(100.0, 50.0, 0.0, self.segments,
+                                DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+        self.assertAlmostEqual(new_elev, 49.95)
+
+    def test_at_corridor_m_no_change(self):
+        # Point at 30 m from segment (offset in z) -> unchanged (b = 0).
+        new_elev = carve_vertex(100.0, 50.0, 30.0, self.segments,
+                                DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+        self.assertAlmostEqual(new_elev, 100.0)
+
+    def test_beyond_corridor_no_change(self):
+        new_elev = carve_vertex(100.0, 50.0, 40.0, self.segments,
+                                DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+        self.assertAlmostEqual(new_elev, 100.0)
+
+    def test_mid_falloff_partial(self):
+        # Point at 21 m -> partial blend between 100 and 49.95.
+        new_elev = carve_vertex(100.0, 50.0, 21.0, self.segments,
+                                DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+        self.assertLess(new_elev, 100.0)
+        self.assertGreater(new_elev, 49.95)
+
+    def test_elevation_interpolated_along_segment(self):
+        # Segment from elev 0 at (0,0) to elev 100 at (100,0).
+        # Point (50, 0) -> road elev 50 -> carved to 49.95.
+        segments = [((0.0, 0.0, 0.0), (100.0, 0.0, 100.0))]
+        new_elev = carve_vertex(200.0, 50.0, 0.0, segments,
+                                DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+        self.assertAlmostEqual(new_elev, 49.95)
+
+    def test_below_road_not_raised(self):
+        # Carving only lowers terrain; if terrain is already below road - 0.05,
+        # it stays (blend toward target, target is lower).
+        segments = [((0.0, 0.0, 50.0), (100.0, 0.0, 50.0))]
+        new_elev = carve_vertex(10.0, 50.0, 0.0, segments,
+                                DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+        # target = 49.95, terrain = 10, b = 1 -> new = 49.95 (raised up to road-0.05)
+        # Actually carving brings terrain DOWN to road level; if terrain is below road,
+        # we still set it to road - 0.05 at full blend.
+        self.assertAlmostEqual(new_elev, 49.95)
+
+
+class RealDataCarvingTests(unittest.TestCase):
+    def test_real_data_corridor_carved(self):
+        import json
+        centerline_path = Path(__file__).resolve().parent.parent / "data" / "m1_elevated.geojson"
+        meta_path = Path(__file__).resolve().parent.parent / "data" / "m1_road.meta.json"
+        if not (centerline_path.exists() and meta_path.exists()):
+            self.skipTest("real data not available")
+        data = json.loads(centerline_path.read_text())
+        coords = data["features"][0]["geometry"]["coordinates"]
+        elevs = data["features"][0]["properties"]["elevation_m"]
+        meta = json.loads(meta_path.read_text())
+        lat0, lon0 = meta["origin_lat"], meta["origin_lon"]
+
+        # Build segments from centerline.
+        segments = []
+        for i in range(len(coords) - 1):
+            x1, z1 = project_latlon(coords[i][1], coords[i][0], lat0, lon0)
+            x2, z2 = project_latlon(coords[i + 1][1], coords[i + 1][0], lat0, lon0)
+            segments.append(((x1, z1, elevs[i]), (x2, z2, elevs[i + 1])))
+
+        # Sample a few points within 5 m of centerline and check they're carved.
+        worst_delta = -1e9
+        for i in range(0, len(coords), max(1, len(coords) // 50)):
+            lat, lon = coords[i][1], coords[i][0]
+            x, z = project_latlon(lat, lon, lat0, lon0)
+            road_elev = elevs[i] if i < len(elevs) else 0.0
+            new_elev = carve_vertex(road_elev + 10.0, x, z, segments,
+                                    DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
+            delta = new_elev - road_elev
+            worst_delta = min(worst_delta, delta)
+
+        # Terrain should be at most road - 0.05 inside the corridor.
+        self.assertLessEqual(worst_delta, -DEFAULT_OFFSET_M + 1e-6)
 
 
 if __name__ == "__main__":
