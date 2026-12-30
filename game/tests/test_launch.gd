@@ -39,6 +39,9 @@ func check_view(arcade: bool, dusk: bool) -> void:
 	for hint in [drive_hint, palette_hint, "Space · brake"]:
 		check(hint in hud, "Missing hint " + hint)
 	check("Space · push" not in hud, "Stale push hint")
+	if not arcade:
+		for telemetry in ["Auto ", " RPM", "Boost ", "ABS on"]:
+			check(telemetry in hud, "Missing chassis telemetry " + telemetry)
 	var env: Environment = world.get_node("environment").environment
 	check(env.sky.sky_material.sky_top_color.is_equal_approx(Color("54478a" if dusk else "659bd8")), "Sky")
 	check(is_equal_approx(env.fog_sky_affect, 0.15 if dusk else 1.0), "Fog")

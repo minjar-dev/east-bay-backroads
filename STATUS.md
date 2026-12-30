@@ -22,7 +22,7 @@ The [art bible](docs/art-bible.md) holds the palette values and the [handling sp
 
 The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120 FPS. At the same gate, cautious reached 57.04 mph and smooth reached 60.11 mph. Early full throttle reached 64.23 mph but put a wheel on the shoulder for 17 ticks. A 0.708 s lift kept the exit clean at 58.39 mph.
 
-Keep 50 ms tire relaxation. The chassis still uses provisional wheel torque. Repeat with gears and boost, then check whether a driver can feel the need to lift on a controller.
+The [powertrain check](docs/m3-powertrain.md) repeats these exits with gears and boost and keeps 50 ms tire relaxation. A controller playtest is still needed to judge when the driver can feel the need to lift.
 
 ## Still open
 

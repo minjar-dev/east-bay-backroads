@@ -169,7 +169,7 @@ func drive(world: Node, route: Array[Vector3], width: float, name: String,
 			"paved": shoulder_ticks == 0}
 
 func capture_gate(world: Node, car: Chassis, name: String) -> void:
-	# Match the F3 view without sampling a connected controller.
+	# Match the chassis view without sampling a connected controller.
 	var camera := Camera3D.new()
 	camera.fov = 60
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF

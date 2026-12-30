@@ -17,6 +17,7 @@ var mu := 1.10
 var exponent := .92
 var drive_nm := 0.0
 var brake_nm := 0.0
+var abs_slip := 0.0
 var omega := 0.0
 var spin := 0.0
 var ratio := 0.0
@@ -63,12 +64,20 @@ func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
 	angle_deg = rad_to_deg(atan2(speed.y,denominator))
 	# Resolve fast wheel spin within a chassis tick. Apply the same impulse
 	# to the wheel and the body, with opposite reaction at the tread.
+	var brake_step := brake_nm * h / inertia
+	var use_abs := abs_slip > 0 and absf(speed.x) > 1.5
+	var threshold := absf(speed.x) * (1-abs_slip) / R
 	for i in SUBSTEPS:
 		ratio = (omega*R-speed.x)/denominator
 		filtered = filtered.lerp(demand(ratio,angle_deg),blend)
 		var instant := filtered * peak
 		omega += (drive_nm - instant.x * R) * h / inertia
-		omega = move_toward(omega,0,brake_nm*h/inertia)
+		# Release service pressure once the tread reaches the ABS threshold.
+		# A locked wheel recovers only through the contact torque.
+		var applied := brake_step
+		if use_abs:
+			applied = minf(brake_step, maxf(0, omega * signf(speed.x) - threshold))
+		omega = move_toward(omega,0,applied)
 		spin = fposmod(spin + omega*h,TAU)
 		force += instant/SUBSTEPS
 	utilization = force.length()/peak

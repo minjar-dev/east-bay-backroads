@@ -77,6 +77,11 @@ For a different start, run `godot --path game -- --arcade` or
 `godot --path game -- --last-light`. Combine either drive flag
 (`--chassis` or `--arcade`) with `--last-light` for dusk.
 
+The chassis starts in automatic. Press **M** or **D-pad up** to switch to sequential
+manual. Shift down/up with **Q/E** or the **left/right bumpers**. The HUD
+shows gear, RPM, boost and ABS status. See the [powertrain checks](docs/m3-powertrain.md)
+for acceleration, braking and the McEwen exits.
+
 ## Checks
 
 Run the offline Python tests from the repository root. After importing the
