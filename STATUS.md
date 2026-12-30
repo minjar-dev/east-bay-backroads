@@ -40,11 +40,16 @@ recorded **10.35 ms P95** and **10.48 ms** on repeat at 1280×720 on the
 NVIDIA T500. Both runs met the 16.67 ms target in a fixed F3 view.
 Frame pacing over the full drive still needs a check.
 
-### Next branches
+### Completed queue
 
-- **`style/outlines`** — Add ink outlines to the car and roadside objects and tint cel shadows indigo. Compare California Gold and Last Light chase views with the [dusk concept](docs/art/concepts/carquinez/mcewen-anime-cel-dusk-01.jpg). Check P95 against 16.67 ms. See the [style spec](docs/style-spec.md).
-- **`m3/tuning`** — Repeat the same uphill exit with cautious throttle, a smooth squeeze and early full throttle. Record exit speed, steering correction and tire utilization for each run. Keep tuning within the [handling ranges](docs/handling-spec.md).
+- **docs/polish** — Done. Updated the [README](README.md) and [coupe notes](docs/astra-coupe.md). Merged into main in `09d99a1`.
+- **m3/tuning** — Done. Recorded the [three McEwen exits](docs/m3-three-exit.md) against the [handling ranges](docs/handling-spec.md). Merged into main in `f70d4a4`.
+- **style/outlines** — S1 done on this branch. Added car and roadside outlines and indigo cel shadows. Checked California Gold and Last Light chase views against the [dusk concept](docs/art/concepts/carquinez/mcewen-anime-cel-dusk-01.jpg).
 
+### Style S1 review — Dec 29
+- [Ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) ready for CC/James review on `style/outlines`. California Gold stays default. Use `-- --last-light` for the dusk preview.
+- McEwen fixed F3 worst P95 was 6.38 ms against 16.67 ms. Both GPU checks, eight headless Godot tests and 122 Python tests passed. Whole-drive pacing remains open.
+- Next style slice is the Last Light sky and sun match.
 ### Open checks
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.

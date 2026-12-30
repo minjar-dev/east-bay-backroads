@@ -52,6 +52,11 @@ func generate(car: CharacterBody3D) -> void:
 func upload(cel: bool) -> void:
 	material.shader = preload("res://assets/roadside.gdshader")
 	material.set_shader_parameter("cel", cel)
+	if cel:
+		var ink := ShaderMaterial.new()
+		ink.shader = preload("res://assets/ink.gdshader")
+		ink.set_shader_parameter("width_px", 1.0)
+		material.next_pass = ink
 	for kind in batches:
 		var mesh := Model.new().build(kind)
 		var count := 0

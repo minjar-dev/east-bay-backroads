@@ -20,6 +20,9 @@ var _roll := 0.0
 
 func _ready() -> void:
 	_material.shader = CEL
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://assets/ink.gdshader")
+	_material.next_pass = ink
 	_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_body()
 	_mount(self, _builder.commit(), "Coachwork")
