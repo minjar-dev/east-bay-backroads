@@ -38,8 +38,14 @@ func set_terrain(meta: Dictionary) -> void:
 var controls := preload("res://scripts/controls.gd").new()
 var steering := preload("res://scripts/steering.gd").new()
 @onready var panel := Label.new()
+const DriftFX := preload("res://scripts/drift_fx.gd")
+var effects: DriftFX
 
 func _ready() -> void:
+	if coupe:
+		effects = DriftFX.new()
+		add_child(effects)
+		effects.setup($camera_pivot/chase_camera)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	panel.position = Vector2(20,20)
@@ -123,6 +129,7 @@ func _physics_process(delta: float) -> void:
 	if coupe:
 		var travel := (global_position - before).dot(forward)
 		coupe.animate_wheels(travel,angle)
+		effects.step(delta, speed)
 	_update_visuals()
 
 func _update_visuals() -> void:
