@@ -8,6 +8,7 @@ import json
 import math
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from build_terrain import (  # noqa: E402
     EARTH_RADIUS_M,
     VOID,
     build_gltf,
+    write_gltf,
     cell_for,
     dem_tile_ids_for_bbox,
     equirectangular_project,
@@ -311,8 +313,15 @@ class GltfTests(unittest.TestCase):
             bv = gltf["bufferViews"][acc["bufferView"]]
             elem_size = type_size[acc["type"]] * comp_size[acc["componentType"]]
             acc_end = acc.get("byteOffset", 0) + acc["count"] * elem_size
-            self.assertGreaterEqual(acc_end, bv["byteOffset"])
-            self.assertLessEqual(acc_end, bv["byteOffset"] + bv["byteLength"])
+            self.assertLessEqual(acc_end, bv["byteLength"])
+
+    def test_custom_buffer_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "hill.gltf"
+            write_gltf({"buffers": [{}]}, b"data", path)
+            uri = json.loads(path.read_text())["buffers"][0]["uri"]
+            self.assertEqual(uri, "hill.bin")
+            self.assertEqual((path.parent / uri).read_bytes(), b"data")
 
     def test_meta(self):
         gltf, meta = build_gltf(

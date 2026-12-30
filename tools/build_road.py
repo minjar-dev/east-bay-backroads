@@ -196,15 +196,15 @@ def build_gltf(
             }],
         }],
         "accessors": [
-            {"bufferView": 0, "byteOffset": offsets["POSITION"],
+            {"bufferView": 0,
              "componentType": 5126, "count": vertex_count,
              "type": "VEC3", "max": [max(xs), max(ys), max(zs)],
              "min": [min(xs), min(ys), min(zs)]},
-            {"bufferView": 1, "byteOffset": offsets["NORMAL"],
+            {"bufferView": 1,
              "componentType": 5126, "count": vertex_count, "type": "VEC3"},
-            {"bufferView": 2, "byteOffset": offsets["TEXCOORD_0"],
+            {"bufferView": 2,
              "componentType": 5126, "count": vertex_count, "type": "VEC2"},
-            {"bufferView": 3, "byteOffset": offsets["INDICES"],
+            {"bufferView": 3,
              "componentType": 5123, "count": len(indices), "type": "SCALAR"},
         ],
         "bufferViews": [
@@ -262,10 +262,11 @@ def load_centerline(path: Path) -> tuple[
 
 
 def write_gltf(gltf: dict, buffer: bytes, base_path: Path) -> None:
-    """Write .gltf, .bin, and .bin referenced internally; caller names base."""
-    base_path.write_text(json.dumps(gltf, indent=2) + "\n", encoding="utf-8")
+    """Write the buffer beside the scene and reference it by filename."""
     bin_path = base_path.with_suffix(".bin")
+    gltf["buffers"][0]["uri"] = bin_path.name
     bin_path.write_bytes(buffer)
+    base_path.write_text(json.dumps(gltf, indent=2) + "\n", encoding="utf-8")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

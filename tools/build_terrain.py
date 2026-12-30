@@ -380,15 +380,15 @@ def build_gltf(
             }],
         }],
         "accessors": [
-            {"bufferView": 0, "byteOffset": offsets["POSITION"],
+            {"bufferView": 0,
              "componentType": 5126, "count": vertex_count,
              "type": "VEC3", "max": [max(xs), max(ys), max(zs)],
              "min": [min(xs), min(ys), min(zs)]},
-            {"bufferView": 1, "byteOffset": offsets["NORMAL"],
+            {"bufferView": 1,
              "componentType": 5126, "count": vertex_count, "type": "VEC3"},
-            {"bufferView": 2, "byteOffset": offsets["TEXCOORD_0"],
+            {"bufferView": 2,
              "componentType": 5126, "count": vertex_count, "type": "VEC2"},
-            {"bufferView": 3, "byteOffset": offsets["INDICES"],
+            {"bufferView": 3,
              "componentType": idx_component, "count": len(indices), "type": "SCALAR"},
         ],
         "bufferViews": [
@@ -440,6 +440,7 @@ def load_meta_origin(path: Path) -> tuple[float, float]:
 
 def write_gltf(gltf: dict, buffer: bytes, base_path: Path) -> None:
     """Write .gltf, .bin and reference bin by filename."""
+    gltf["buffers"][0]["uri"] = base_path.with_suffix(".bin").name
     base_path.write_text(json.dumps(gltf, indent=2) + "\n", encoding="utf-8")
     bin_path = base_path.with_suffix(".bin")
     bin_path.write_bytes(buffer)

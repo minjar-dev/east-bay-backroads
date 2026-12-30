@@ -8,6 +8,7 @@ import json
 import math
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from build_road import (  # noqa: E402
     centerline_length_m,
     equirectangular_project,
     ribbon_geometry,
+    write_gltf,
     WIDTH_DEFAULT,
 )
 
@@ -212,8 +214,15 @@ class GltfTests(unittest.TestCase):
             bv = gltf["bufferViews"][acc["bufferView"]]
             elem_size = type_size[acc["type"]] * comp_size[acc["componentType"]]
             acc_end = acc.get("byteOffset", 0) + acc["count"] * elem_size
-            self.assertGreaterEqual(acc_end, bv["byteOffset"])
-            self.assertLessEqual(acc_end, bv["byteOffset"] + bv["byteLength"])
+            self.assertLessEqual(acc_end, bv["byteLength"])
+
+    def test_buffer_uri_matches_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "m1_road.gltf"
+            write_gltf({"buffers": [{"byteLength": 4}]}, b"abcd", path)
+            uri = json.loads(path.read_text())["buffers"][0]["uri"]
+            self.assertEqual(uri, "m1_road.bin")
+            self.assertEqual((path.parent / uri).read_bytes(), b"abcd")
 
     def test_meta(self):
         actual_km = centerline_length_m(self.points) / 1000.0
