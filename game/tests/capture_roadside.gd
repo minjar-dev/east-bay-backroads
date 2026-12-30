@@ -23,7 +23,7 @@ func run() -> void:
 			var heading := path[i+1] - path[i]
 			car.position = path[i] + Vector3.UP * 0.5
 			car.rotation.y = atan2(-heading.x, -heading.z)
-			car._update_camera()
+			car._update_visuals()
 			for j in 30:
 				await RenderingServer.frame_post_draw
 			var start := Time.get_ticks_usec()

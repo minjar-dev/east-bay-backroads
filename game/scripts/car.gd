@@ -6,11 +6,15 @@ extends CharacterBody3D
 @export var friction: float = 8.0
 @export var max_speed: float = 25.0       # m/s (~90 km/h)
 @export var steer_speed: float = 2.0      # rad/s at max speed
-@export var road_height_offset: float = 0.5  # half the placeholder box height
+@export var road_height_offset: float = 0.5  # controller origin above the ground
 @export var camera_distance: float = 7.0
 @export var camera_height: float = 4.0
 
 const EARTH_RADIUS_M: float = 6_371_000.0
+
+const Coupe := preload("res://scripts/coupe.gd")
+# Ground and roadside tests also instantiate the controller without a visual.
+@onready var coupe := get_node_or_null("car_mesh") as Coupe
 
 # Driving state
 var speed: float = 0.0
@@ -88,7 +92,7 @@ func _ready() -> void:
 			yaw = atan2(-heading.x, -heading.z)
 		rotation = Vector3(0.0, yaw, 0.0)
 
-	_update_camera()
+	_update_visuals()
 
 func _physics_process(delta: float) -> void:
 	# ---------- Input ----------
@@ -124,9 +128,19 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = Vector3(-sin(yaw), 0.0, -cos(yaw)).normalized()
 	velocity = forward * speed
 
+	var before := global_position
 	move_and_slide()
 	# Sample after XZ motion so the car never trails the slope by a frame.
 	global_position.y = sample_ground_height(global_position.x, global_position.z) + road_height_offset
+	if coupe:
+		var travel := (global_position - before).dot(forward)
+		var lock := atan(Coupe.BASE * steer_speed / max_speed) if max_speed > 0 else 0.0
+		coupe.animate_wheels(travel, -steer_input * lock)
+	_update_visuals()
+
+func _update_visuals() -> void:
+	if coupe:
+		coupe.fit_to_road(road_height_offset, sample_ground_height)
 	_update_camera()
 
 func sample_terrain_height(x: float, z: float, constrain_contact := false) -> float:

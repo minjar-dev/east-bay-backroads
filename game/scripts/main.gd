@@ -70,17 +70,9 @@ func _spawn_car() -> void:
 	var car_script: Script = load("res://scripts/car.gd")
 	car.set_script(car_script)
 
-	var car_mesh: MeshInstance3D = MeshInstance3D.new()
+	var car_mesh := preload("res://scripts/coupe.gd").new()
 	car_mesh.name = "car_mesh"
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(2.0, 1.0, 4.0)
-	car_mesh.mesh = box
-
-	var car_mat := ShaderMaterial.new()
-	car_mat.shader = load("res://assets/cel_shader.gdshader")
-	car_mat.set_shader_parameter("cel", use_cel_shader)
-	car_mesh.material_override = car_mat
-
+	car_mesh.rotation.y = PI  # Model nose +Z, controller forward -Z.
 	car.add_child(car_mesh)
 
 	var pivot: Node3D = Node3D.new()
