@@ -23,6 +23,9 @@ real-world data. Arcade-leaning handling, sim-respecting roads.
 The playable prototype covers Carquinez Scenic Drive and McEwen Road.
 Use W/S for throttle and reverse, A/D to steer.
 
+See [design status](STATUS.md) for the single-player scope, visual direction,
+handling goals and open decisions.
+
 ## Run from a fresh checkout
 
 Run these commands in PowerShell from the repository root with Python 3
@@ -60,3 +63,21 @@ If an earlier failed import persists, reimport both glTF scenes in the editor.
 - [ ] Palomares Road (Castro Valley/Sunol)
 - [ ] Skyline Blvd (Oakland)
 - [ ] Norris Canyon / Crow Canyon (San Ramon/Castro Valley)
+
+## M3 tire and steering preview
+
+Run the game and press **F3** to transfer from arcade driving at your current
+speed, or launch with `godot --path game -- --chassis`. At the route start
+the preview uses the first long straight so all four wheels have pavement.
+Allow a moment for the road and terrain collision meshes to build.
+
+Both modes display applied input percentages. Positive steering turns left.
+
+- **R2 / W** accelerates. Shift + W targets 45%.
+- **L2 / S / Space** brakes without selecting reverse.
+- **Left stick / A and D** steer with speed-sensitive limits.
+- **Cross / Ctrl** operates the handbrake. Hold **Square / V** near rest to reverse.
+- In F3, **T** spins the wheels, **R** resets and **F3** returns to arcade.
+
+F3 uses provisional wheel torque and rear handbrake. Arcade approximates
+the handbrake with deceleration. See [input checks](docs/m3-input.md).

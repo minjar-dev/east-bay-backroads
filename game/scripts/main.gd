@@ -1,7 +1,8 @@
 extends Node3D
 
-@export var ground_size: float = 2000.0
-@export var use_cel_shader: bool = false
+const ArcadeCar := preload("res://scripts/car.gd")
+@export var use_cel_shader: bool = true
+@export var show_roadside: bool = true
 
 # California Gold preset (docs/art-bible.md, picked Dec 29 2026)
 const GRASS_COLOR: Color = Color(0.922, 0.639, 0.278)  # #EBA347
@@ -13,6 +14,13 @@ func _ready() -> void:
 	_load_road()
 	_spawn_car()
 	_add_environment()
+	if show_roadside:
+		var roadside := preload("res://scripts/roadside.gd").new()
+		roadside.name = "Roadside"
+		add_child(roadside)
+		roadside.build($car, use_cel_shader)
+	if "--chassis" in OS.get_cmdline_user_args() and not get_tree().has_meta("return_to_arcade"):
+		_start_chassis()
 
 func _build_ground() -> void:
 	# Terrain mesh built from SRTM DEM (tools/build_terrain.py). Replaces the
@@ -29,15 +37,11 @@ func _build_ground() -> void:
 	# Terrain material: dry grass with slope-based rock tint.
 	var terrain_shader: ShaderMaterial = ShaderMaterial.new()
 	terrain_shader.shader = load("res://assets/terrain.gdshader")
+	terrain_shader.set_shader_parameter("cel", use_cel_shader)
 	terrain_shader.set_shader_parameter("grass_color", GRASS_COLOR)
 	terrain_shader.set_shader_parameter("rock_color", Color(0.357, 0.290, 0.212))  # #5B4A36
 
 	_apply_material_to_meshes(terrain_instance, terrain_shader)
-
-	# Raise the road ribbon slightly above the terrain to avoid z-fighting.
-	var road: Node3D = get_node_or_null("road")
-	if road != null:
-		road.translate(Vector3(0.0, 0.15, 0.0))
 
 func _load_road() -> void:
 	var road_scene: PackedScene = load("res://assets/m1_road.gltf")
@@ -48,20 +52,17 @@ func _load_road() -> void:
 	road_instance.name = "road"
 	add_child(road_instance)
 
-	# Asphalt shader with procedural edge lines + center dashes from UVs.
-	var road_shader: ShaderMaterial = ShaderMaterial.new()
-	if use_cel_shader:
-		road_shader.shader = load("res://assets/cel_shader.gdshader")
-	else:
-		road_shader.shader = load("res://assets/road_asphalt.gdshader")
-		road_shader.set_shader_parameter("base_color", ROAD_COLOR)
-
+	var road_shader := ShaderMaterial.new()
+	road_shader.shader = load("res://assets/road_asphalt.gdshader")
+	road_shader.set_shader_parameter("cel", use_cel_shader)
+	road_shader.set_shader_parameter("base_color", ROAD_COLOR)
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
 
 func _apply_material_to_meshes(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
 		node.material_override = material
+		node.lod_bias = 128.0  # Keep the carved triangles at driving distances.
 	for child in node.get_children():
 		_apply_material_to_meshes(child, material)
 
@@ -72,19 +73,9 @@ func _spawn_car() -> void:
 	var car_script: Script = load("res://scripts/car.gd")
 	car.set_script(car_script)
 
-	var car_mesh: MeshInstance3D = MeshInstance3D.new()
+	var car_mesh := preload("res://scripts/coupe.gd").new()
 	car_mesh.name = "car_mesh"
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(2.0, 1.0, 4.0)
-	car_mesh.mesh = box
-
-	# Visible car color (contrasting, not default gray).
-	var car_mat: StandardMaterial3D = StandardMaterial3D.new()
-	car_mat.albedo_color = Color(0.878, 0.251, 0.125)  # #E04020
-	if use_cel_shader:
-		car_mat.shader = load("res://assets/cel_shader.gdshader")
-	car_mesh.material_override = car_mat
-
+	car_mesh.rotation.y = PI  # Model nose +Z, controller forward -Z.
 	car.add_child(car_mesh)
 
 	var pivot: Node3D = Node3D.new()
@@ -110,7 +101,12 @@ func _add_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	var palette := ProceduralSkyMaterial.new()
+	palette.sky_top_color = Color("659bd8")
+	palette.sky_horizon_color = Color("ffdeb9")
+	palette.ground_horizon_color = palette.sky_horizon_color
+	palette.sky_curve = 0.12
+	sky.sky_material = palette
 	environment.sky = sky
 
 	# Warm linear fog matched to ~7 km road length.
@@ -118,11 +114,12 @@ func _add_environment() -> void:
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_color = Color(0.95, 0.85, 0.70)
 	environment.fog_depth_begin = 200.0
-	environment.fog_depth_end = 6000.0
+	environment.fog_depth_end = 2600.0
 	environment.fog_density = 1.0
 
-	environment.ambient_light_color = Color(0.4, 0.35, 0.30)
-	environment.ambient_light_energy = 0.6
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("ede5ff")
+	environment.ambient_light_energy = 0.50
 
 	env.environment = environment
 
@@ -130,7 +127,43 @@ func _add_environment() -> void:
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.name = "sun"
 	sun.light_color = SUN_COLOR
-	sun.light_energy = 1.2
+	sun.light_energy = 0.86
 	sun.shadow_enabled = true
-	sun.rotation_degrees = Vector3(30, -45, 0)
+	# Avoid resubmitting the entire terrain for each shadow cascade.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.rotation_degrees = Vector3(-28, -45, 0)
 	add_child(sun)
+
+# Switch at the current driving position so any stretch can be tested.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		if $car is RigidBody3D:
+			get_tree().set_meta("return_to_arcade", true)
+			get_tree().reload_current_scene()
+		else:
+			_start_chassis()
+
+func _start_chassis() -> void:
+	for surface in [$road, $terrain]:
+		for part: MeshInstance3D in surface.find_children("*", "MeshInstance3D", true, false):
+			part.create_trimesh_collision()
+			for body_node in part.find_children("*","StaticBody3D",true,false):
+				body_node.set_meta("surface","grass" if surface == $terrain else "asphalt")
+	var old := $car as ArcadeCar
+	var body := preload("res://scripts/chassis.gd").new()
+	body.name = "car"
+	body.set_route(old.centerline, old.road_half_width)
+	body.transform = old.transform
+	body.position.y += 0.12
+	body.linear_velocity = old.velocity
+	# The ribbon begins under the axle midpoint on a 38% grade.
+	# Use the first long straight when entering from the initial spawn.
+	if old.centerline.size() > 7 and old.position.distance_to(old.centerline[0]) < 3.0:
+		var a: Vector3 = old.centerline[6]
+		var b: Vector3 = old.centerline[7]
+		body.position = a.lerp(b, 0.2) + Vector3.UP * 0.62
+		body.basis = Basis.looking_at(b - a)
+	remove_child(old)
+	old.queue_free()
+	add_child(body)
+	body.add_child(preload("res://scripts/chassis_view.gd").new())

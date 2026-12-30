@@ -475,8 +475,8 @@ class CarveVertexTests(unittest.TestCase):
 class RealDataCarvingTests(unittest.TestCase):
     def test_real_data_corridor_carved(self):
         import json
-        centerline_path = Path(__file__).resolve().parent.parent / "data" / "m1_elevated.geojson"
-        meta_path = Path(__file__).resolve().parent.parent / "data" / "m1_road.meta.json"
+        centerline_path = Path(__file__).resolve().parents[2] / "data" / "m1_elevated.geojson"
+        meta_path = Path(__file__).resolve().parents[2] / "data" / "m1_road.meta.json"
         if not (centerline_path.exists() and meta_path.exists()):
             self.skipTest("real data not available")
         data = json.loads(centerline_path.read_text())
@@ -501,7 +501,7 @@ class RealDataCarvingTests(unittest.TestCase):
             new_elev = carve_vertex(road_elev + 10.0, x, z, segments,
                                     DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
             delta = new_elev - road_elev
-            worst_delta = min(worst_delta, delta)
+            worst_delta = max(worst_delta, delta)
 
         # Terrain should be at most road - 0.05 inside the corridor.
         self.assertLessEqual(worst_delta, -DEFAULT_OFFSET_M + 1e-6)
