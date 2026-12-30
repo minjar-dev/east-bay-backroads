@@ -15,6 +15,8 @@ var inertia := 1.3
 var relaxation := .05
 var mu := 1.10
 var exponent := .92
+var drive_nm := 0.0
+var brake_nm := 0.0
 var omega := 0.0
 var spin := 0.0
 var ratio := 0.0
@@ -50,6 +52,7 @@ func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
 		filtered = Vector2.ZERO
 		angle_deg = 0
 		ratio = 0
+		omega = move_toward(omega + drive_nm*dt/inertia,0,brake_nm*dt/inertia)
 		spin = fposmod(spin + omega*dt,TAU)
 		return
 	var peak := capacity(load_n, material)
@@ -64,7 +67,8 @@ func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
 		ratio = (omega*R-speed.x)/denominator
 		filtered = filtered.lerp(demand(ratio,angle_deg),blend)
 		var instant := filtered * peak
-		omega -= instant.x * R * h / inertia
+		omega += (drive_nm - instant.x * R) * h / inertia
+		omega = move_toward(omega,0,brake_nm*h/inertia)
 		spin = fposmod(spin + omega*h,TAU)
 		force += instant/SUBSTEPS
 	utilization = force.length()/peak

@@ -26,9 +26,9 @@ func run() -> void:
 	for tick in 420:
 		await physics_frame
 		if tick in [0,30,60]:
-			press(KEY_SPACE,true)
-		if tick in [5,35,65]:
-			press(KEY_SPACE,false)
+			car.apply_central_impulse(-car.global_basis.z * car.mass * 5.0)
+			for w in car.wheels:
+				w.tire.omega += 5.0/Chassis.Coupe.R
 		if tick == 90:
 			press(KEY_D,true)
 		if tick == 120:

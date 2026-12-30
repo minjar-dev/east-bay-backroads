@@ -1,0 +1,63 @@
+extends RefCounted
+
+var throttle := 0.0
+var brake := 0.0
+var handbrake := false
+var reverse := false
+var steer := 0.0
+var keyboard := true
+var pad := -1
+var key_throttle := false
+
+func sample(speed: float, dt: float) -> void:
+	var pads := Input.get_connected_joypads()
+	var device := -1 if pads.is_empty() else int(pads[0])
+	if pad != device:
+		throttle = 0
+		reverse = false
+		pad = device
+	var keys := float(Input.is_key_pressed(KEY_A)) - float(Input.is_key_pressed(KEY_D))
+	keyboard = keys != 0 or pad < 0
+	steer = keys if keyboard else -Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)
+	pedals(Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_RIGHT) if pad >= 0 else 0,
+		Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_LEFT) if pad >= 0 else 0,
+		Input.is_key_pressed(KEY_W),Input.is_key_pressed(KEY_SHIFT),
+		Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_SPACE),
+		Input.is_key_pressed(KEY_CTRL) or (pad >= 0 and Input.is_joy_button_pressed(pad,JOY_BUTTON_A)),
+		Input.is_key_pressed(KEY_V) or (pad >= 0 and Input.is_joy_button_pressed(pad,JOY_BUTTON_X)),
+		speed,dt)
+
+func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
+		rear: bool, back: bool, speed: float, dt: float) -> void:
+	brake = 1.0 if stop else clampf((lt-.03)/.97,0,1)
+	handbrake = rear
+	reverse = back and brake == 0 and (reverse or absf(speed)<.35)
+	if brake > 0 or back or speed < -.35:
+		throttle = 0
+		return
+	var target := pow(clampf((rt-.03)/.97,0,1),1.3)
+	if gas or target > 0:
+		key_throttle = gas
+	if gas:
+		target = .45 if partial else 1.
+	var ramp := .45 if key_throttle else (.08 if target > throttle else .05)
+	throttle = move_toward(throttle,target,dt/ramp)
+
+func drive() -> float:
+	return -.35 if reverse else throttle
+
+# Provisional total wheel torque in Nm, split between two wheels per axle.
+func braking(rear: bool) -> float:
+	return maxf(2200 if rear and handbrake else 0, brake*4600*(.175 if rear else .325))
+
+func arcade_speed(speed: float, accel: float, decel: float, drag: float, dt: float) -> float:
+	if brake > 0 or handbrake:
+		return move_toward(speed,0,decel*maxf(brake,.5 if handbrake else 0)*dt)
+	if drive() == 0:
+		return move_toward(speed,0,drag*dt)
+	return speed + drive()*accel*dt
+
+func hud(input: float) -> String:
+	var device := Input.get_joy_name(pad) if pad >= 0 else "No gamepad"
+	return "%s   Throttle %3.0f%%   Brake %3.0f%%   Steer %+.0f%%	%s %s" % [
+		device,throttle*100,brake*100,input*100,"REV" if reverse else "","HANDBRAKE" if handbrake else ""]

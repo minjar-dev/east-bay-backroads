@@ -17,6 +17,8 @@ const Steering := preload("res://scripts/steering.gd")
 @export_range(.1,2,.01) var peak_mu := 1.10
 @export_range(.5,1,.01) var load_exponent := .92
 @export_range(.5,4,.1) var wheel_inertia := 1.3
+const Controls := preload("res://scripts/controls.gd")
+var controls := Controls.new()
 var steering := Steering.new()
 var steer_request := 0.0
 var keyboard_request := true
@@ -139,6 +141,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		hub.position.y = Coupe.R + w.compression - w.sag
 		hub.rotation.y = steer if i < 2 else 0.0
 		if tires_enabled:
+			w.tire.drive_nm = controls.drive()*3200*(.20 if i < 2 else .30)
+			w.tire.brake_nm = controls.braking(i >= 2)
 			_apply_tire(state, w, hub.rotation.y)
 			hub.get_child(0).rotation.x = w.tire.spin
 
@@ -198,6 +202,7 @@ func reset_motion() -> void:
 	reset_pending = true
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+	controls = Controls.new()
 	steering = Steering.new()
 	for w in wheels:
 		w.tire.omega = 0

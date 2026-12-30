@@ -35,7 +35,16 @@ func set_terrain(meta: Dictionary) -> void:
 	spacing = Vector2(meta.dx, meta.dz)
 	heights = PackedFloat32Array(meta.heights)
 
+var controls := preload("res://scripts/controls.gd").new()
+var steering := preload("res://scripts/steering.gd").new()
+@onready var panel := Label.new()
+
 func _ready() -> void:
+	var overlay := CanvasLayer.new()
+	add_child(overlay)
+	panel.position = Vector2(20,20)
+	panel.add_theme_constant_override("outline_size",6)
+	overlay.add_child(panel)
 	var terrain: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/m1_terrain.meta.json"))
 	if terrain is Dictionary and terrain.has("heights"):
 		set_terrain(terrain)
@@ -95,33 +104,12 @@ func _ready() -> void:
 	_update_visuals()
 
 func _physics_process(delta: float) -> void:
-	# ---------- Input ----------
-	var accel: float = 0.0
-	if Input.is_key_pressed(KEY_W):
-		accel += 1.0
-	if Input.is_key_pressed(KEY_S):
-		accel -= 1.0
-
-	var steer_input: float = 0.0
-	if Input.is_key_pressed(KEY_D):
-		steer_input += 1.0   # intend right
-	if Input.is_key_pressed(KEY_A):
-		steer_input -= 1.0   # intend left
-
-	# ---------- Speed (arcade) ----------
-	var engine: float = accel * accel_rate
-	if is_zero_approx(accel):
-		speed = move_toward(speed, 0.0, friction * delta)
-	else:
-		speed += engine * delta
-	speed = clamp(speed, -max_speed * 0.5, max_speed)
-
-	# ---------- Yaw (steering scales with speed) ----------
-	var steer_factor: float = 0.0
-	if max_speed > 0:
-		steer_factor = abs(speed) / max_speed
-	# positive yaw = left turn (forward.x = -sin(yaw)); D/right decreases yaw
-	yaw -= steer_input * steer_speed * steer_factor * delta
+	controls.sample(speed,delta)
+	speed = clampf(controls.arcade_speed(speed,accel_rate,brake_rate,friction,delta),
+			-max_speed*.5,max_speed)
+	var angle := steering.step(controls.steer,controls.keyboard,speed,0,0,delta)
+	yaw += clampf(speed*tan(angle)/Coupe.BASE,-steer_speed,steer_speed)*delta
+	panel.text = controls.hud(steering.input)
 	rotation = Vector3(0.0, yaw, 0.0)
 
 	# ---------- Motion in XZ ----------
@@ -134,8 +122,7 @@ func _physics_process(delta: float) -> void:
 	global_position.y = sample_ground_height(global_position.x, global_position.z) + road_height_offset
 	if coupe:
 		var travel := (global_position - before).dot(forward)
-		var lock := atan(Coupe.BASE * steer_speed / max_speed) if max_speed > 0 else 0.0
-		coupe.animate_wheels(travel, -steer_input * lock)
+		coupe.animate_wheels(travel,angle)
 	_update_visuals()
 
 func _update_visuals() -> void:

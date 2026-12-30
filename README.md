@@ -68,11 +68,13 @@ speed, or launch with `godot --path game -- --chassis`. At the route start
 the preview uses the first long straight so all four wheels have pavement.
 Allow a moment for the road and terrain collision meshes to build.
 
-- **Space** adds 5 m/s of forward speed and matching wheel speed. Tap three times for about 34 mph.
-- **A/D** or the **left stick** steer. The steering limit decreases with speed.
-- **T** spins up all four wheels once. Try it mid-turn and watch grip use and slip ratio.
-- **R** resets at the handoff pose. **F3** restarts arcade driving.
+Both modes display applied input percentages. Positive steering turns left.
 
-The preview has free-rolling wheels. Engine, AWD and braking are planned for
-slice 3. Guardrails are visual. See [handling targets](docs/handling-spec.md),
-[suspension checks](docs/m3-chassis.md) and [tire checks](docs/m3-tires.md).
+- **R2 / W** accelerates. Shift + W targets 45%.
+- **L2 / S / Space** brakes without selecting reverse.
+- **Left stick / A and D** steer with speed-sensitive limits.
+- **Cross / Ctrl** operates the handbrake. Hold **Square / V** near rest to reverse.
+- In F3, **T** spins the wheels, **R** resets and **F3** returns to arcade.
+
+F3 uses provisional wheel torque and rear handbrake. Arcade approximates
+the handbrake with deceleration. See [input checks](docs/m3-input.md).
