@@ -22,7 +22,7 @@ The [art bible](docs/art-bible.md) holds the palette values and the [handling sp
 
 The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120 FPS. At the same gate, cautious reached 57.04 mph and smooth reached 60.11 mph. Early full throttle reached 64.23 mph but put a wheel on the shoulder for 17 ticks. A 0.708 s lift kept the exit clean at 58.39 mph.
 
-Keep 50 ms tire relaxation. F3 still uses provisional wheel torque. Repeat with gears and boost, then check whether a driver can feel the need to lift on a controller.
+The [powertrain check](docs/m3-powertrain.md) repeats these exits with gears and boost and keeps 50 ms tire relaxation. A controller playtest is still needed to judge when the driver can feel the need to lift.
 
 ## Still open
 
@@ -31,6 +31,14 @@ Decide whether the first formal mode needs a timer, personal bests or a ghost, h
 Keep traffic, police, multiplayer, story, damage, a garage economy and continuous day/night or weather changes outside the proof of concept.
 
 ## Coordinator queue and known issues
+
+### Ready for CC/James review · Dec 30
+
+**`m3/make-it-obvious`** branches from `071b583`. Normal launch starts on the first long straight in **CHASSIS · GOLD**. F3 restarts arcade and switches back to chassis. F4 changes palette live. Space brakes in both modes. The coupe uses 4 px ink and roadside objects use 2.5 px, fading over 120–300 m. See the [matched chase views, handling audit and verification](docs/m3-make-it-obvious.md).
+
+First draw took 5.23–6.08 s including 59–60 ms for collision. Worst fixed McEwen P95 was 12.97 ms against 16.67 ms on the T500. All 122 Python tests, 22 headless Godot runs, GPU launch and both ink checks passed. Smooth stayed fastest on pavement at 60.11 mph. Early power still cost 17 shoulder ticks.
+
+James should drive the default chassis before tuning. Keep follow-up branches behind the CC/James merge gate and rebase them after this lands.
 
 **Merged Dec 29, 2026** in `fec5bb0` from `m3/chassis`. Main now includes
 the [chassis](docs/m3-chassis.md), [tires and steering](docs/m3-tires.md),
@@ -44,14 +52,14 @@ Frame pacing over the full drive still needs a check.
 
 - **docs/polish** — Done. Updated the [README](README.md) and [coupe notes](docs/astra-coupe.md). Merged into main in `09d99a1`.
 - **m3/tuning** — Done. Recorded the [three McEwen exits](docs/m3-three-exit.md) against the [handling ranges](docs/handling-spec.md). Merged into main in `f70d4a4`.
-- **style/outlines** — S1 done on this branch. Added car and roadside outlines and indigo cel shadows. Checked California Gold and Last Light chase views against the [dusk concept](docs/art/concepts/carquinez/mcewen-anime-cel-dusk-01.jpg).
+- **style/outlines** — Merged in `071b583`. Added car and roadside outlines and indigo cel shadows. Checked California Gold and Last Light chase views against the [dusk concept](docs/art/concepts/carquinez/mcewen-anime-cel-dusk-01.jpg).
 
 ### Style S1 review — Dec 29
-- [Ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) ready for CC/James review on `style/outlines`. California Gold stays default. Use `-- --last-light` for the dusk preview.
+- [Original ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) established the baseline for the Dec 30 comparisons.
 - McEwen fixed F3 worst P95 was 6.38 ms against 16.67 ms. Both GPU checks, eight headless Godot tests and 122 Python tests passed. Whole-drive pacing remains open.
 - Next style slice is the Last Light sky and sun match.
+
 ### Open checks
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
 - Follow the [physical controller checks](docs/m3-input.md) from Port Costa onto McEwen. Capture intermediate HUD readings, braking to a stop and explicit reverse.
-- Correct the F3 HUD hint that still says “Space · push”. **Space brakes** in both modes. See the [controls](README.md#controls).

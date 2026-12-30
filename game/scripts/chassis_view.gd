@@ -13,7 +13,7 @@ func _ready() -> void:
 	camera.fov = 60
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
-	panel.position = Vector2(20, 20)
+	panel.position = Vector2(20, 47)
 	panel.add_theme_constant_override("outline_size", 6)
 	overlay.add_child(panel)
 	_physics_process(0)
@@ -30,7 +30,7 @@ func _physics_process(_delta: float) -> void:
 		camera.look_at(car.global_position + Vector3.UP * 0.35)
 
 func _process(_delta: float) -> void:
-	panel.text = "F3 · arcade    Space · brake    M · auto/manual    Q/E · shift    T · spin    R · reset\n"
+	panel.text = "M · auto/manual    Q/E · shift\n"
 	var p := car.powertrain
 	var gear := "R" if car.controls.reverse else str(p.gear)
 	panel.text += "%s %s    %d RPM    Boost %3.0f%%    %s\n" % [

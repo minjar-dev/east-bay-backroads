@@ -14,6 +14,7 @@ func run() -> void:
 	for enabled in ([false, true] if study.is_empty() else [true]):
 		var world := scene.instantiate()
 		world.set("show_roadside", enabled)
+		world.start_arcade = true
 		root.add_child(world)
 		var car := world.get_node("car") as CharacterBody3D
 		car.set_physics_process(false)

@@ -3,7 +3,7 @@
 Automate [handling test 01](handling-spec.md) using the [three drives](driving-feel.md).
 Use the right bend at zero-based M1 point 352, with a speed gate across the
 road 25 horizontal metres down the outgoing segment. Use the real collision
-meshes and the F3 chassis at 120 Hz. Route data © OpenStreetMap contributors.
+meshes and the chassis at 120 Hz. Route data © OpenStreetMap contributors.
 
 Each run starts rolling at the same speed on the approach. Coast into the
 same turn-in without braking. Replay the same stick input against road

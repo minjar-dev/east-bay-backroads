@@ -1,4 +1,4 @@
-# M3 slice 3 · F3 powertrain
+# M3 slice 3 · Chassis powertrain
 
 Use the [handling specification](handling-spec.md) at 120 Hz. Keep the
 [existing pedals](m3-input.md), tire reaction and per-contact forces.
@@ -29,7 +29,7 @@ walking speed and let the driver hold the car still. Test with TC off.
 
 ## Calibration
 
-- A fresh F3 chassis takes its wheel speeds from the incoming velocity.
+- A fresh chassis takes its wheel speeds from the incoming velocity.
   At full trigger the clutch engages over 0.55 s with a 1,400 rpm launch
   floor. Above 3,800 rpm a cold turbo supplies its full 32% share after
   0.32 s. Releasing the trigger bleeds full boost in 0.12 s.
@@ -86,3 +86,27 @@ Smooth was the fastest paved exit. Early power gained 1.788 m/s over
 smooth but spent 0.142 s on the shoulder. Lifting for 0.725 s recovered
 pavement with the same steering trace. A physical controller playtest
 is still needed to judge how early the driver can feel that warning.
+
+
+## Re-verification after merging main (57b0348)
+
+The chassis is the default drive. F3 switches to arcade and back, and F4
+switches palettes. The four launch variants verify the mode and palette
+HUD alongside the chassis gear, RPM, boost and ABS readouts.
+
+The flat-asphalt results reproduced 4.409 s to 60 mph, 160.91 mph in
+fifth and 34.77 m from 60 mph to rest. Mean front and rear braking slip
+were both 0.120.
+
+Two runs per drive at each of 30, 60 and 120 FPS reproduced gate speeds of
+24.560 m/s cautious, 25.964 m/s smooth, 27.795 m/s early and 24.790 m/s
+lift. With the terrain collider from main, the early pass was 0.043 m/s
+faster than before the merge and still touched the shoulder for 17 ticks.
+The 0.725 s lift kept all wheels on pavement.
+
+The fixed McEwen view on the NVIDIA T500 met the 16.67 ms P95 budget at
+1280×720 with VSync off and one shadow map. Gold measured 7.81 and
+6.50 ms on repeat. Last Light measured 7.33 and 6.50 ms on repeat.
+
+All 122 Python tests and 20 headless Godot checks passed. The arcade
+route fixture finished all 462 points with 2.205 m peak horizontal error.

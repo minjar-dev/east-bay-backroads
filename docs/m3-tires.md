@@ -32,7 +32,7 @@ godot --headless --path game --fixed-fps 120 -s res://tests/test_tires.gd
 godot --headless --path game --fixed-fps 120 -s res://tests/test_tire_route.gd
 ```
 
-Repeat the route test at 30 and 60 fixed FPS. It exercises F3, three
+Repeat the route test at 30 and 60 fixed FPS. It exercises the default chassis, three
 forward pushes, right lock, wheel spin, the shoulder transition and reset.
 The slice 1 torque and coast fixtures disable tires to isolate suspension.
 Forward impulses run only in the fixture. See [input checks](m3-input.md)

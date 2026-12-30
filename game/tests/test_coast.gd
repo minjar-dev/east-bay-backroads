@@ -7,7 +7,6 @@ func run() -> void:
 	var world := preload("res://scenes/main.tscn").instantiate()
 	world.show_roadside = false
 	root.add_child(world)
-	world._start_chassis()
 	var car := world.get_node("car") as RigidBody3D
 	car.set("tires_enabled",false) # Pure ballistic suspension fixture.
 	var start := car.position

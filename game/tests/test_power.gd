@@ -20,9 +20,6 @@ func tap(key: Key) -> void:
 func run() -> void:
 	var world := preload("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
-	press(KEY_F3,true)
-	await process_frame
-	press(KEY_F3,false)
 	for i in 120:
 		await physics_frame
 	var car := world.get_node("car") as Chassis
