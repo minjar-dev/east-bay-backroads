@@ -49,7 +49,12 @@ Frame pacing over the full drive still needs a check.
 ### Style S1 review — Dec 29
 - [Ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) ready for CC/James review on `style/outlines`. California Gold stays default. Use `-- --last-light` for the dusk preview.
 - McEwen fixed F3 worst P95 was 6.38 ms against 16.67 ms. Both GPU checks, eight headless Godot tests and 122 Python tests passed. Whole-drive pacing remains open.
-- Next style slice is the Last Light sky and sun match.
+
+### Style S2 review — Dec 30
+- [Last Light and the dusk concept](docs/style-spec.md#s2-review--dec-30-2026) on `style/last-light`. Run `godot --path game -- --last-light`. California Gold remains the default.
+- McEwen fixed F3 P95 was 6.29 and 6.20 ms on the quiet rerun. The initial run under load peaked at 18.90 ms P95. Both GPU checks, 11 headless Godot checks and 122 Python tests passed.
+- Next style slice is drift smoke, tire marks and speed lines.
+
 ### Open checks
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.

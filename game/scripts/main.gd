@@ -9,7 +9,7 @@ const GRASS_COLOR: Color = Color(0.922, 0.639, 0.278)  # #EBA347
 const ROAD_COLOR: Color = Color(0.314, 0.224, 0.196, 1.0)  # #503932
 const SUN_COLOR: Color = Color(1.0, 0.859, 0.569)  # #FFDB91
 
-# Palette preview for S1 comparisons. Sky banding and sun angle belong to S2.
+# California Gold remains the normal launch preset.
 var last_light := "--last-light" in OS.get_cmdline_user_args()
 
 func _ready() -> void:
@@ -43,6 +43,7 @@ func _build_ground() -> void:
 	var terrain_shader: ShaderMaterial = ShaderMaterial.new()
 	terrain_shader.shader = load("res://assets/terrain.gdshader")
 	terrain_shader.set_shader_parameter("cel", use_cel_shader)
+	terrain_shader.set_shader_parameter("last_light", last_light)
 	terrain_shader.set_shader_parameter("grass_color", Color("604054") if last_light else GRASS_COLOR)
 	terrain_shader.set_shader_parameter("rock_color", Color(0.357, 0.290, 0.212))  # #5B4A36
 
@@ -60,6 +61,7 @@ func _load_road() -> void:
 	var road_shader := ShaderMaterial.new()
 	road_shader.shader = load("res://assets/road_asphalt.gdshader")
 	road_shader.set_shader_parameter("cel", use_cel_shader)
+	road_shader.set_shader_parameter("last_light", last_light)
 	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
@@ -80,6 +82,7 @@ func _spawn_car() -> void:
 
 	var car_mesh := preload("res://scripts/coupe.gd").new()
 	car_mesh.name = "car_mesh"
+	car_mesh.last_light = last_light
 	car_mesh.rotation.y = PI  # Model nose +Z, controller forward -Z.
 	car.add_child(car_mesh)
 
@@ -97,7 +100,6 @@ func _spawn_car() -> void:
 	add_child(car)
 
 func _add_environment() -> void:
-	# WorldEnvironment: procedural sky + fog (California Gold).
 	var env: WorldEnvironment = WorldEnvironment.new()
 	env.name = "environment"
 	add_child(env)
@@ -106,27 +108,34 @@ func _add_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 
 	var sky := Sky.new()
-	var palette := ProceduralSkyMaterial.new()
-	palette.sky_top_color = Color("54478a") if last_light else Color("659bd8")
-	palette.sky_horizon_color = Color("ff936e") if last_light else Color("ffdeb9")
-	palette.ground_horizon_color = palette.sky_horizon_color
-	palette.sky_curve = 0.68 if last_light else 0.12
-	sky.sky_material = palette
+	if last_light:
+		var dusk := ShaderMaterial.new()
+		dusk.shader = preload("res://assets/last_light.gdshader")
+		sky.sky_material = dusk
+	else:
+		var palette := ProceduralSkyMaterial.new()
+		palette.sky_top_color = Color("659bd8")
+		palette.sky_horizon_color = Color("ffdeb9")
+		palette.ground_horizon_color = palette.sky_horizon_color
+		palette.sky_curve = 0.12
+		sky.sky_material = palette
 	environment.sky = sky
 
-	# Warm linear fog matched to ~7 km road length.
+	# Fade distant ridges into mauve without washing out the painted sky.
 	environment.fog_enabled = true
 	if last_light:
-		environment.fog_sky_affect = 0.15
+		environment.fog_sky_affect = 0.0
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = Color("54478a") if last_light else Color(0.95, 0.85, 0.70)
-	environment.fog_depth_begin = 200.0
-	environment.fog_depth_end = 2600.0
+	environment.fog_light_color = Color("ae83ac") if last_light else Color(0.95, 0.85, 0.70)
+	environment.fog_depth_begin = 45.0 if last_light else 200.0
+	environment.fog_depth_end = 720.0 if last_light else 2600.0
 	environment.fog_density = 1.0
 
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("594afa") if use_cel_shader else Color("ede5ff")
-	environment.ambient_light_energy = 0.50
+	if last_light:
+		environment.ambient_light_color = Color("b695d8")
+	environment.ambient_light_energy = 0.25 if last_light else 0.50
 
 	env.environment = environment
 
@@ -138,7 +147,7 @@ func _add_environment() -> void:
 	sun.shadow_enabled = true
 	# Avoid resubmitting the entire terrain for each shadow cascade.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.rotation_degrees = Vector3(-28, -45, 0)
+	sun.rotation_degrees = Vector3(-13, -125, 0) if last_light else Vector3(-28, -45, 0)
 	add_child(sun)
 
 # Switch at the current driving position so any stretch can be tested.
@@ -159,6 +168,7 @@ func _start_chassis() -> void:
 	var old := $car as ArcadeCar
 	var body := preload("res://scripts/chassis.gd").new()
 	body.name = "car"
+	body.model.last_light = last_light
 	body.set_route(old.centerline, old.road_half_width)
 	body.transform = old.transform
 	body.position.y += 0.12

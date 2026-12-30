@@ -49,6 +49,10 @@ Once the assets are imported, this is the only command you need for each drive.
 godot --path game
 ```
 
+For the **Last Light** dusk preset, run `godot --path game -- --last-light`.
+Press F3 to keep the same sky with the experimental chassis. Launch without
+the flag to return to California Gold. [Compare the chase view with the concept](docs/style-spec.md#s2-review--dec-30-2026).
+
 ## Controls
 
 | Action | Keyboard | Xbox | PlayStation |
