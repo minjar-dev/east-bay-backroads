@@ -6,11 +6,15 @@ extends CharacterBody3D
 @export var friction: float = 8.0
 @export var max_speed: float = 25.0       # m/s (~90 km/h)
 @export var steer_speed: float = 2.0      # rad/s at max speed
-@export var road_height_offset: float = 1.0  # m above road surface
+@export var road_height_offset: float = 0.5  # controller origin above the ground
 @export var camera_distance: float = 7.0
 @export var camera_height: float = 4.0
 
 const EARTH_RADIUS_M: float = 6_371_000.0
+
+const Coupe := preload("res://scripts/coupe.gd")
+# Ground and roadside tests also instantiate the controller without a visual.
+@onready var coupe := get_node_or_null("car_mesh") as Coupe
 
 # Driving state
 var speed: float = 0.0
@@ -19,7 +23,24 @@ var yaw: float = 0.0  # radians, 0 = facing -Z, positive = left
 # Road centerline in local meters: Vector3(x_east, y_elevation, z_north)
 var centerline: Array[Vector3] = []
 
+var road_half_width: float
+var heights := PackedFloat32Array()
+var grid_size: Vector2i
+var northwest: Vector2
+var spacing: Vector2
+
+func set_terrain(meta: Dictionary) -> void:
+	grid_size = Vector2i(int(meta.cols), int(meta.rows))
+	northwest = Vector2(meta.x_min, meta.z_max)
+	spacing = Vector2(meta.dx, meta.dz)
+	heights = PackedFloat32Array(meta.heights)
+
 func _ready() -> void:
+	var terrain: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/m1_terrain.meta.json"))
+	if terrain is Dictionary and terrain.has("heights"):
+		set_terrain(terrain)
+	else:
+		push_warning("Rebuild terrain with build_terrain.py for off-road height following.")
 	# Load road origin from metadata JSON
 	var meta_file: FileAccess = FileAccess.open("res://assets/m1_road.meta.json", FileAccess.READ)
 	var meta_json: String = meta_file.get_as_text()
@@ -29,6 +50,7 @@ func _ready() -> void:
 		push_warning("Could not parse m1_road.meta.json")
 		return
 	var meta: Dictionary = parsed
+	road_half_width = float(meta.width_m) * 0.5
 	var origin_lat: float = float(meta["origin_lat"])
 	var origin_lon: float = float(meta["origin_lon"])
 
@@ -70,12 +92,7 @@ func _ready() -> void:
 			yaw = atan2(-heading.x, -heading.z)
 		rotation = Vector3(0.0, yaw, 0.0)
 
-	# Chase camera offset
-	var pivot: Node3D = get_node("camera_pivot")
-	var cam: Camera3D = pivot.get_node("chase_camera")
-	var cam_t: Transform3D = cam.transform
-	cam_t.origin = Vector3(0.0, camera_height, -camera_distance)
-	cam.transform = cam_t
+	_update_visuals()
 
 func _physics_process(delta: float) -> void:
 	# ---------- Input ----------
@@ -111,74 +128,83 @@ func _physics_process(delta: float) -> void:
 	var forward: Vector3 = Vector3(-sin(yaw), 0.0, -cos(yaw)).normalized()
 	velocity = forward * speed
 
-	# ---------- Snap to road height ----------
-	var road_y: float = sample_road_height(global_position.x, global_position.z)
-	velocity.y = (road_y + road_height_offset - global_position.y) / delta
-
+	var before := global_position
 	move_and_slide()
+	# Sample after XZ motion so the car never trails the slope by a frame.
+	global_position.y = sample_ground_height(global_position.x, global_position.z) + road_height_offset
+	if coupe:
+		var travel := (global_position - before).dot(forward)
+		var lock := atan(Coupe.BASE * steer_speed / max_speed) if max_speed > 0 else 0.0
+		coupe.animate_wheels(travel, -steer_input * lock)
+	_update_visuals()
 
-	# ---------- Chase camera ----------
-	_update_camera(delta)
+func _update_visuals() -> void:
+	if coupe:
+		coupe.fit_to_road(road_height_offset, sample_ground_height)
+	_update_camera()
 
-func sample_road_height(x: float, z: float) -> float:
-	if centerline.is_empty():
+func sample_terrain_height(x: float, z: float, constrain_contact := false) -> float:
+	if heights.is_empty():
 		return 0.0
+	# Grid rows run south, opposite the local Z axis.
+	var col := clampf((x - northwest.x) / spacing.x, 0, grid_size.x - 1)
+	var row := clampf((northwest.y - z) / spacing.y, 0, grid_size.y - 1)
+	var i := mini(int(col), grid_size.x - 2)
+	var j := mini(int(row), grid_size.y - 2)
+	var u := col - i
+	var v := row - j
+	var a := j * grid_size.x + i
+	var nw := heights[a]
+	var ne := heights[a + 1]
+	var sw := heights[a + grid_size.x]
+	var se := heights[a + grid_size.x + 1]
+	var y := lerpf(lerpf(nw, ne, u), lerpf(sw, se, u), v)
+	if not constrain_contact:
+		return y
+	# A saddle's bilinear patch can sit metres above the rendered NE-SW
+	# diagonal. Keep its smooth interpolation within 2 cm of the visible face.
+	var face := nw + u * (ne - nw) + v * (sw - nw)
+	if u + v > 1.0:
+		face = se + (1.0 - u) * (sw - se) + (1.0 - v) * (ne - se)
+	return clampf(y, face - 0.02, face + 0.02)
 
-	# Nearest centerline point by (x, z)
-	var best_idx: int = 0
-	var best_dist: float = 1e18
-	for i in centerline.size():
-		var dx: float = centerline[i].x - x
-		var dz: float = centerline[i].z - z
-		var d: float = dx * dx + dz * dz
-		if d < best_dist:
-			best_dist = d
-			best_idx = i
-
-	# Project onto adjacent segments; pick the segment whose closest point is nearest
-	var best_y: float = centerline[best_idx].y
-	var best_seg_dist: float = 1e18
-	for seg_start in [best_idx - 1, best_idx]:
-		if seg_start < 0 or seg_start >= centerline.size() - 1:
+func sample_ground_height(x: float, z: float) -> float:
+	var point := Vector2(x, z)
+	var best_sq := INF
+	var beyond_end := 0.0
+	var road_y := 0.0
+	# The nearest segment need not touch the nearest vertex on unevenly
+	# spaced OSM ways. Project onto every segment, including at bends.
+	for i in range(1, centerline.size()):
+		var a := centerline[i - 1]
+		var b := centerline[i]
+		var edge := Vector2(b.x - a.x, b.z - a.z)
+		var length_sq := edge.length_squared()
+		if length_sq == 0.0:
 			continue
-		var a: Vector3 = centerline[seg_start]
-		var b: Vector3 = centerline[seg_start + 1]
-		var seg_x: float = b.x - a.x
-		var seg_z: float = b.z - a.z
-		var seg_len_sq: float = seg_x * seg_x + seg_z * seg_z
-		if seg_len_sq < 0.0001:
-			continue
-		var t: float = ((x - a.x) * seg_x + (z - a.z) * seg_z) / seg_len_sq
-		t = clamp(t, 0.0, 1.0)
-		var px: float = a.x + t * seg_x
-		var pz: float = a.z + t * seg_z
-		var d: float = (px - x) * (px - x) + (pz - z) * (pz - z)
-		if d < best_seg_dist:
-			best_seg_dist = d
-			best_y = a.y + t * (b.y - a.y)
+		var offset := point - Vector2(a.x, a.z)
+		var projected := offset.dot(edge) / length_sq
+		var t := clampf(projected, 0.0, 1.0)
+		var distance_sq := (offset - t * edge).length_squared()
+		if distance_sq < best_sq:
+			best_sq = distance_sq
+			road_y = lerpf(a.y, b.y, t)
+			# The mesh stops at a straight cross-section at either terminus.
+			beyond_end = 0.0
+			if (i == 1 and projected < 0.0) or (i == centerline.size() - 1 and projected > 1.0):
+				beyond_end = absf(projected - t) * sqrt(length_sq)
+	var lateral := sqrt(maxf(0.0, best_sq - beyond_end * beyond_end))
+	var outside := Vector2(maxf(lateral - road_half_width, 0.0), beyond_end).length()
+	if heights.is_empty() or outside <= 0.0:
+		return road_y
+	var ground := sample_terrain_height(x, z, true)
+	return lerpf(road_y, ground, smoothstep(0.0, 1.0, outside))
 
-	return best_y
-
-func _update_camera(delta: float) -> void:
-	var pivot: Node3D = get_node("camera_pivot")
-	var cam: Camera3D = pivot.get_node("chase_camera")
-
-	# Compute road height at car position directly, independent of any
-	# snap-lag in global_position, so the camera always sits above the
-	# ribbon even at high elevations (23–201 m).
-	var road_y: float = sample_road_height(global_position.x, global_position.z)
-
-	# Pivot follows car exactly (at road height).
-	pivot.global_position = Vector3(global_position.x, road_y + road_height_offset, global_position.z)
-
-	# Target camera position: behind and above car, always above road.
-	var forward: Vector3 = Vector3(-sin(yaw), 0.0, -cos(yaw)).normalized()
-	var target_pos: Vector3 = Vector3(
-		global_position.x,
-		road_y + camera_height,
-		global_position.z,
-	) - forward * camera_distance
-
-	# Smoothly lerp camera, aim at car.
-	cam.global_position = cam.global_position.lerp(target_pos, 0.15)
-	cam.look_at(global_position + Vector3(0.0, 1.0, 0.0))
+func _update_camera() -> void:
+	var cam: Camera3D = $camera_pivot/chase_camera
+	# Local +Z is behind the car. Inherit its ground height and heading.
+	cam.position = Vector3(0.0, camera_height - road_height_offset, camera_distance)
+	var eye := cam.global_position
+	if not heights.is_empty():
+		cam.global_position.y = maxf(eye.y, sample_terrain_height(eye.x, eye.z, true) + 0.5)
+	cam.look_at(global_position + Vector3.UP)
