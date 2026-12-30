@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#define DRY_GRASS
 #include "res://assets/gold.gdshaderinc"
 
 uniform vec4 grass_color : source_color;

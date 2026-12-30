@@ -49,6 +49,10 @@ Once the assets are imported, this is the only command you need for each drive.
 godot --path game
 ```
 
+For the **Last Light** dusk preset, run `godot --path game -- --last-light`.
+Press F4 to change the sky live in either drive mode. Launch without
+the flag to return to California Gold. [Compare the chase view with the concept](docs/style-spec.md#s2-review--dec-30-2026).
+
 ## Controls
 
 | Action | Keyboard | Xbox | PlayStation |

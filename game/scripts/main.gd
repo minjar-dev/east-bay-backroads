@@ -13,6 +13,8 @@ var start_arcade := "--arcade" in OS.get_cmdline_user_args() and "--chassis" not
 var collision_ready := false
 var terrain_shader := ShaderMaterial.new()
 var road_shader := ShaderMaterial.new()
+var gold_sky := ProceduralSkyMaterial.new()
+var dusk_sky := ShaderMaterial.new()
 var status := Label.new()
 var last_light := "--last-light" in OS.get_cmdline_user_args()
 
@@ -86,6 +88,7 @@ func _spawn_car() -> void:
 	car.set_script(car_script)
 
 	var car_mesh := preload("res://scripts/coupe.gd").new()
+	car_mesh.last_light = last_light
 	car_mesh.name = "car_mesh"
 	car_mesh.rotation.y = PI  # Model nose +Z, controller forward -Z.
 	car.add_child(car_mesh)
@@ -113,19 +116,19 @@ func _add_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	gold_sky.sky_top_color = Color("659bd8")
+	gold_sky.sky_horizon_color = Color("ffdeb9")
+	gold_sky.ground_horizon_color = gold_sky.sky_horizon_color
+	gold_sky.sky_curve = 0.12
+	dusk_sky.shader = preload("res://assets/last_light.gdshader")
 	environment.sky = sky
 
 	# Warm linear fog matched to ~7 km road length.
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_depth_begin = 200.0
-	environment.fog_depth_end = 2600.0
 	environment.fog_density = 1.0
 
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("594afa") if use_cel_shader else Color("ede5ff")
-	environment.ambient_light_energy = 0.50
 
 	env.environment = environment
 
@@ -136,18 +139,23 @@ func _add_environment() -> void:
 	sun.shadow_enabled = true
 	# Avoid resubmitting the entire terrain for each shadow cascade.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.rotation_degrees = Vector3(-28, -45, 0)
 	add_child(sun)
 
 func _apply_palette() -> void:
 	var env: Environment = $environment.environment
-	var sky := env.sky.sky_material as ProceduralSkyMaterial
-	sky.sky_top_color = Color("54478a") if last_light else Color("659bd8")
-	sky.sky_horizon_color = Color("ff936e") if last_light else Color("ffdeb9")
-	sky.ground_horizon_color = sky.sky_horizon_color
-	sky.sky_curve = 0.68 if last_light else 0.12
-	env.fog_sky_affect = 0.15 if last_light else 1.0
-	env.fog_light_color = Color("54478a") if last_light else Color(0.95, 0.85, 0.70)
+	env.sky.sky_material = dusk_sky if last_light else gold_sky
+	env.fog_sky_affect = 0.0 if last_light else 1.0
+	env.fog_depth_begin = 45.0 if last_light else 200.0
+	env.fog_depth_end = 720.0 if last_light else 2600.0
+	var gold_fill := Color("594afa") if use_cel_shader else Color("ede5ff")
+	env.ambient_light_color = Color("b695d8") if last_light else gold_fill
+	env.ambient_light_energy = 0.25 if last_light else 0.50
+	$sun.rotation_degrees = Vector3(-13, -125, 0) if last_light else Vector3(-28, -45, 0)
+	terrain_shader.set_shader_parameter("last_light", last_light)
+	road_shader.set_shader_parameter("last_light", last_light)
+	var coupe = $car/car_mesh if $car is ArcadeCar else $car.model
+	coupe.last_light = last_light
+	env.fog_light_color = Color("ae83ac") if last_light else Color(0.95, 0.85, 0.70)
 	$sun.light_color = Color("ff936e") if last_light else SUN_COLOR
 	terrain_shader.set_shader_parameter("grass_color", Color("604054") if last_light else GRASS_COLOR)
 	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
@@ -229,6 +237,7 @@ func _start_chassis() -> void:
 		_build_collision()
 	var old := $car as ArcadeCar
 	var body := preload("res://scripts/chassis.gd").new()
+	body.model.last_light = last_light
 	body.name = "car"
 	body.set_route(old.centerline, old.road_half_width)
 	body.transform = old.transform

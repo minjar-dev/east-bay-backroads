@@ -43,8 +43,15 @@ func check_view(arcade: bool, dusk: bool) -> void:
 		for telemetry in ["Auto ", " RPM", "Boost ", "ABS on"]:
 			check(telemetry in hud, "Missing chassis telemetry " + telemetry)
 	var env: Environment = world.get_node("environment").environment
-	check(env.sky.sky_material.sky_top_color.is_equal_approx(Color("54478a" if dusk else "659bd8")), "Sky")
-	check(is_equal_approx(env.fog_sky_affect, 0.15 if dusk else 1.0), "Fog")
+	var sky := env.sky.sky_material
+	if dusk:
+		check(sky is ShaderMaterial and sky.shader == preload("res://assets/last_light.gdshader"), "Dusk sky")
+	else:
+		check(sky is ProceduralSkyMaterial and sky.sky_top_color.is_equal_approx(Color("659bd8")), "Gold sky")
+	var model = car.get_node("car_mesh") if arcade else car.model
+	check(model.get_node("Coachwork").material_override.get_shader_parameter("last_light") == dusk, "Coupe")
+	check(env.fog_depth_end == (720.0 if dusk else 2600.0), "Fog range")
+	check(is_equal_approx(env.fog_sky_affect, 0.0 if dusk else 1.0), "Fog")
 	check(world.get_node("sun").light_color.is_equal_approx(Color("ff936e") if dusk else world.SUN_COLOR), "Sun")
 	check(world.get_node("Roadside").material.get_shader_parameter("last_light") == dusk, "Roadside")
 	for group in ["terrain", "road"]:

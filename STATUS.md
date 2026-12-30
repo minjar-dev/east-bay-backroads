@@ -32,13 +32,20 @@ Keep traffic, police, multiplayer, story, damage, a garage economy and continuou
 
 ## Coordinator queue and known issues
 
-### Ready for CC/James review · Dec 30
+### Integration queue · Dec 30
 
-**`m3/make-it-obvious`** branches from `071b583`. Normal launch starts on the first long straight in **CHASSIS · GOLD**. F3 restarts arcade and switches back to chassis. F4 changes palette live. Space brakes in both modes. The coupe uses 4 px ink and roadside objects use 2.5 px, fading over 120–300 m. See the [matched chase views, handling audit and verification](docs/m3-make-it-obvious.md).
+- **m3/make-it-obvious** merged in `57b0348`.
+- **m3/powertrain** merged in `7368a48` with gears, boost, 40/60 AWD and ABS.
+- **style/last-light** in R2 rebase against `7368a48`, pending CC/James review.
+- **style/drift-fx** next after CC/James merges R2.
+
+### Launch changes · Dec 30
+
+**`m3/make-it-obvious`** branched from `071b583`. Normal launch starts on the first long straight in **CHASSIS · GOLD**. F3 restarts arcade and switches back to chassis. F4 changes palette live. Space brakes in both modes. The coupe uses 4 px ink and roadside objects use 2.5 px, fading over 120–300 m. See the [matched chase views, handling audit and verification](docs/m3-make-it-obvious.md).
 
 First draw took 5.23–6.08 s including 59–60 ms for collision. Worst fixed McEwen P95 was 12.97 ms against 16.67 ms on the T500. All 122 Python tests, 22 headless Godot runs, GPU launch and both ink checks passed. Smooth stayed fastest on pavement at 60.11 mph. Early power still cost 17 shoulder ticks.
 
-James should drive the default chassis before tuning. Keep follow-up branches behind the CC/James merge gate and rebase them after this lands.
+James should drive the default chassis before tuning. CC/James controls merges to main.
 
 **Merged Dec 29, 2026** in `fec5bb0` from `m3/chassis`. Main now includes
 the [chassis](docs/m3-chassis.md), [tires and steering](docs/m3-tires.md),
@@ -57,7 +64,14 @@ Frame pacing over the full drive still needs a check.
 ### Style S1 review — Dec 29
 - [Original ink and colored shadows](docs/style-spec.md#s1-review--dec-29-2026) established the baseline for the Dec 30 comparisons.
 - McEwen fixed F3 worst P95 was 6.38 ms against 16.67 ms. Both GPU checks, eight headless Godot tests and 122 Python tests passed. Whole-drive pacing remains open.
-- Next style slice is the Last Light sky and sun match.
+
+### Style S2 review — Dec 30
+- [Last Light and the dusk concept](docs/style-spec.md#s2-review--dec-30-2026) on `style/last-light`. Run `godot --path game -- --last-light`. California Gold remains the default.
+- McEwen fixed F3 P95 was 6.29 and 6.20 ms on the quiet rerun. The initial run under load peaked at 18.90 ms P95. Both GPU checks, 11 headless Godot checks and 122 Python tests passed.
+- R2 on `7368a48` keeps chassis and Gold as defaults. F3 toggles arcade. F4 switches the complete palette in either mode. [Gold](docs/art/shots/carquinez/chase-gold.png) → [Last Light](docs/art/shots/carquinez/chase-last-light.png) → [Gold return](docs/art/shots/carquinez/chase-gold-return.png) at McEwen 350. Both Gold PNGs matched a fresh render of main byte for byte.
+- Quiet T500 at 0% GPU preflight, 1280×720 Compatibility, VSync off, 45 warmup and 600 timed frames per sample. Fixed chassis P95 against 16.67 ms was 6.66 / 6.27 ms Gold and 6.00 / 6.20 ms Last Light. Initial medians were 4.87 and 4.66 ms (205 and 215 FPS).
+- R2 passed 122 Python tests, 15 headless Godot checks including the 462-point drive, both GPU style checks and the F4 capture. At 30/60/120 FPS, cautious and smooth stayed paved at 24.560 and 25.964 m/s. Early reached 27.795 m/s with 17 shoulder ticks. A 0.725 s lift kept the exit clean.
+- Next style slice is drift smoke, tire marks and speed lines.
 
 ### Open checks
 
