@@ -10,7 +10,42 @@ func expect(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func check_mesh(kind: String, limit: float) -> void:
+	var mesh := preload("res://scripts/roadside_mesh.gd").new().build(kind)
+	var arrays := mesh.surface_get_arrays(0)
+	var radius := 0.0
+	for p: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		radius = maxf(radius, Vector2(p.x, p.z).length())
+	print(kind, " radius ", radius, " m, triangles ", arrays[Mesh.ARRAY_INDEX].size() / 3)
+	expect(radius > 0 and radius <= limit, kind + " exceeds reserved radius")
+
+func check_patches(tufts: Array) -> void:
+	var cells := {}
+	for t: Transform3D in tufts:
+		var p := Vector2(t.origin.x, t.origin.z)
+		var cell := Vector2i((p / 1.5).floor())
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(p)
+	var paired := 0
+	for cell: Vector2i in cells:
+		for p: Vector2 in cells[cell]:
+			if has_neighbor(p, cell, cells):
+				paired += 1
+	print("Tufts with a neighbor within 1.5 m: ", paired, "/", tufts.size())
+	expect(paired >= 0.7 * tufts.size(), "grass too isolated")
+
+func has_neighbor(p: Vector2, cell: Vector2i, cells: Dictionary) -> bool:
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for q: Vector2 in cells.get(cell + Vector2i(x, y), []):
+				if p != q and p.distance_squared_to(q) <= 2.25:
+					return true
+	return false
+
 func run() -> void:
+	check_mesh("Oak", 5)
+	check_mesh("Brush", 1)
 	var rules := preload("res://scripts/roadside.gd").new()
 	var edge := Vector3(0, 10, 0)
 	var bank := func(x: float, _z: float): return 7.4 if x >= 8 else 7.5
@@ -45,6 +80,7 @@ func run() -> void:
 				for j in batch.multimesh.instance_count:
 					transforms[species].append(batch.multimesh.get_instance_transform(j))
 	rules.free()
+	check_patches(transforms["Brush"])
 	var min_clearance := INF
 	var counts := {}
 	for kind in transforms:

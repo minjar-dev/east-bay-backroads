@@ -139,6 +139,8 @@ func barriers(path: Array[Vector3], half_width: float, height: Callable, junctio
 func scatter(path: Array[Vector3], height: Callable) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4237
+	var patch_rng := RandomNumberGenerator.new()
+	patch_rng.seed = 251
 	# Index segments by expanded bounds so bends and adjacent legs are included.
 	for oak in [true, false]:
 		var reach := 240.0 if oak else 32.0
@@ -160,14 +162,37 @@ func scatter(path: Array[Vector3], height: Callable) -> void:
 			for x in int(reach / step):
 				for y in int(reach / step):
 					var p := Vector2(key) * reach + Vector2(x + rng.randf(), y + rng.randf()) * step
-					var h := float(height.call(p.x, p.y))
-					var gradient := Vector2(float(height.call(p.x+2, p.y))-h, float(height.call(p.x, p.y+2))-h) / 2
-					if rng.randf() >= density(oak, h, gradient.length()):
+					var size := candidate_size(p, oak, height, cells[key], reach, rng)
+					if size <= 0:
 						continue
-					var size := rng.randf_range(0.75, 1.4)
-					var distance := INF
-					for pair in cells[key]:
-						distance = minf(distance, p.distance_to(Geometry2D.get_closest_point_to_segment(p, pair[0], pair[1])))
-					if distance > reach or distance < 6 + size * (5 if oak else 1):
+					plant(p, oak, height, size, rng)
+					if oak:
 						continue
-					place("Oak" if oak else "Brush", Vector3(p.x, h, p.y), Vector3.ONE * size, rng.randf() * TAU)
+					# A separate stream preserves the original seed sites and oak rotations.
+					var turn := patch_rng.randf() * TAU
+					for neighbor in patch_rng.randi_range(4, 13):
+						var offset := Vector2(patch_rng.randf_range(-1.85, 1.85), patch_rng.randf_range(-0.75, 0.75))
+						var q := p + offset.rotated(turn)
+						var tile := Vector2i((q / reach).floor())
+						if not cells.has(tile):
+							continue
+						var scale_by := candidate_size(q, false, height, cells[tile], reach, patch_rng)
+						if scale_by > 0:
+							plant(q, false, height, scale_by, patch_rng)
+
+func candidate_size(p: Vector2, oak: bool, height: Callable, segments: Array, reach: float, rng: RandomNumberGenerator) -> float:
+	var h := float(height.call(p.x, p.y))
+	var gradient := Vector2(float(height.call(p.x+2, p.y))-h, float(height.call(p.x, p.y+2))-h) / 2
+	if rng.randf() >= density(oak, h, gradient.length()):
+		return 0
+	var size := rng.randf_range(0.75, 1.4)
+	var distance := INF
+	for pair in segments:
+		distance = minf(distance, p.distance_to(Geometry2D.get_closest_point_to_segment(p, pair[0], pair[1])))
+	if distance > reach or distance < 6 + size * (5 if oak else 1):
+		return 0
+	return size
+
+func plant(p: Vector2, oak: bool, height: Callable, size: float, rng: RandomNumberGenerator) -> void:
+	var root := Vector3(p.x, height.call(p.x, p.y), p.y)
+	place("Oak" if oak else "Brush", root, Vector3.ONE * size, rng.randf() * TAU)
