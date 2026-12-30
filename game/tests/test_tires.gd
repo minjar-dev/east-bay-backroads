@@ -11,7 +11,16 @@ func check(ok: bool, label: String) -> void:
 		failures += 1
 
 func _initialize() -> void:
-	for p in [Vector2(2,.4), Vector2(8,1), Vector2(20,.85), Vector2(90,.6)]:
+	for degrees in range(-90, 91):
+		var positive := Tire.demand(0, absf(degrees)).y
+		var signed := Tire.demand(0, degrees).y
+		check(absf(absf(signed) - absf(positive)) <= .005, "lateral sign symmetry %d" % degrees)
+	for p in Tire.LAT:
+		check(absf(absf(Tire.demand(0, p.x).y) - p.y) <= .005, "lateral knot %.0f" % p.x)
+	for i in range(5, Tire.LAT.size()):
+		check(Tire.LAT[i].y <= Tire.LAT[i - 1].y, "monotonic post-peak")
+	check(Tire.curve(Tire.LAT, 30) >= .7799 and Tire.curve(Tire.LAT, 45) >= .6999, "recovery residual grip")
+	for p in [Vector2(2,.4), Vector2(8,1), Vector2(20,.96), Vector2(90,.6)]:
 		check(absf(Tire.demand(0, p.x).y + p.y) < .001, "lateral curve")
 	for p in [Vector2(.03,.45), Vector2(.12,1), Vector2(.4,.85), Vector2(1,.7)]:
 		check(absf(Tire.demand(p.x, 0).x - p.y) < .001, "longitudinal curve")

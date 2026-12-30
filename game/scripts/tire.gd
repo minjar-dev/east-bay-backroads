@@ -2,8 +2,8 @@ extends RefCounted
 
 # Wheel coordinates are (forward, right). Positive spin rolls forward.
 const LAT := [Vector2(0,0), Vector2(2,.40), Vector2(4,.72), Vector2(6,.93),
-	Vector2(8,1), Vector2(10,.98), Vector2(15,.91), Vector2(20,.85),
-	Vector2(30,.78), Vector2(45,.70), Vector2(60,.65), Vector2(90,.60)]
+	Vector2(8,1), Vector2(10,.995), Vector2(15,.98), Vector2(20,.96),
+	Vector2(30,.92), Vector2(45,.86), Vector2(60,.74), Vector2(90,.60)]
 const LONG := [Vector2(0,0), Vector2(.03,.45), Vector2(.06,.76),
 	Vector2(.10,.98), Vector2(.12,1), Vector2(.20,.95), Vector2(.40,.85),
 	Vector2(.70,.76), Vector2(1,.70)]

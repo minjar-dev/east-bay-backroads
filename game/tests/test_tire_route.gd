@@ -17,6 +17,7 @@ func run() -> void:
 		await physics_frame
 	var car := world.get_node("car") as Chassis
 	var start := car.position
+	var start_pose := car.global_transform
 	var seen := {}
 	var mixed := false
 	var peak := 0.0
@@ -42,6 +43,18 @@ func run() -> void:
 		if surfaces.has("gravel") and surfaces.has("asphalt"):
 			mixed = true
 	var distance := car.position.distance_to(start)
+	# Deliberately sample both sides of the ribbon edge; trajectory changes
+	# must not make the route's split-grip classification accidental.
+	var road_sample := StaticBody3D.new()
+	road_sample.set_meta("surface", "asphalt")
+	var terrain_sample := StaticBody3D.new()
+	terrain_sample.set_meta("surface", "grass")
+	var center := start_pose.origin
+	var shoulder := center + start_pose.basis.x * (car.half_width + .5)
+	mixed = car.surface_at(road_sample, center) == "asphalt" and \
+			car.surface_at(terrain_sample, shoulder) == "gravel"
+	road_sample.free()
+	terrain_sample.free()
 	print("Travel %.2f m, surfaces %s, split grip %s, peak %.3f" % [distance,seen,mixed,peak])
 	press(KEY_R,true)
 	for tick in 60:
