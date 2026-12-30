@@ -12,6 +12,9 @@ extends CharacterBody3D
 
 const EARTH_RADIUS_M: float = 6_371_000.0
 
+const Coupe := preload("res://scripts/coupe.gd")
+@onready var coupe: Coupe = $car_mesh
+
 # Driving state
 var speed: float = 0.0
 var yaw: float = 0.0  # radians, 0 = facing -Z, positive = left
@@ -70,6 +73,8 @@ func _ready() -> void:
 			yaw = atan2(-heading.x, -heading.z)
 		rotation = Vector3(0.0, yaw, 0.0)
 
+	coupe.fit_to_road(road_height_offset, sample_road_height)
+
 	# Chase camera offset
 	var pivot: Node3D = get_node("camera_pivot")
 	var cam: Camera3D = pivot.get_node("chase_camera")
@@ -115,7 +120,14 @@ func _physics_process(delta: float) -> void:
 	var road_y: float = sample_road_height(global_position.x, global_position.z)
 	velocity.y = (road_y + road_height_offset - global_position.y) / delta
 
+	var before := global_position
 	move_and_slide()
+
+	# Signed travel rejects lateral slip. Match the arcade yaw rate per meter.
+	var travel := (global_position - before).dot(forward)
+	var lock := atan(Coupe.BASE * steer_speed / max_speed) if max_speed > 0 else 0.0
+	coupe.animate_wheels(travel, -steer_input * lock)
+	coupe.fit_to_road(road_height_offset, sample_road_height)
 
 	# ---------- Chase camera ----------
 	_update_camera(delta)
