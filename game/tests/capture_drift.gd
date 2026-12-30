@@ -32,6 +32,8 @@ func run() -> void:
 		quit(1)
 		return
 	var world := preload("res://scenes/main.tscn").instantiate()
+	# Access the route before handing off to the normal chassis and powertrain.
+	world.start_arcade = true
 	root.add_child(world)
 	var arcade := world.get_node("car")
 	var path: Array[Vector3] = arcade.centerline
@@ -70,6 +72,7 @@ func run() -> void:
 		return
 
 	view.panel.hide()
+	world.status.hide()
 	launch()
 	var failed := false
 	for i in 54:
@@ -82,5 +85,7 @@ func run() -> void:
 			if root.get_texture().get_image().save_png(file) != OK:
 				failed = true
 			if fx.enabled and (not fx.puff_count or not fx.mark_count or not fx.lines.visible):
+				failed = true
+			if not fx.enabled and (fx.puff_count or fx.mark_count or fx.lines.visible or camera.fov != 60):
 				failed = true
 	quit(int(failed))

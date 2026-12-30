@@ -21,8 +21,11 @@ func fail(reason: String) -> void:
 	quit(1)
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
-	await scene_changed
+	# This fixture exercises the original arcade controller and terrain sampler.
+	var world := preload("res://scenes/main.tscn").instantiate()
+	world.start_arcade = true
+	root.add_child(world)
+	current_scene = world
 	var car = current_scene.get_node("car")
 	var model = car.get_node("car_mesh")
 	var camera := root.get_camera_3d()

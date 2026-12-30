@@ -1,7 +1,7 @@
 # S3 · Drift effects
 
 Compare the [Last Light reference](art/concepts/carquinez/mcewen-anime-cel-dusk-01.jpg)
-with the live F3 chase camera at McEwen. Keep the taillights, road edge and
+with the live chassis camera at McEwen. Keep the taillights, road edge and
 next bend legible. Use original scalloped puffs with deep ink contours, warm
 peach tops and a lavender lower band. Leave two broken, ink-brush tracks
 along the actual rear contact paths, including on slopes.
@@ -37,13 +37,32 @@ more clearly. The repeated puff silhouette is more regular than the
 hand-drawn plume. The marks show through the spaces between puffs,
 and the streaks leave the center clear.
 
-The F3 test starts 4 m past point 350 with 22° yaw relative to the road
+The R3 chassis test starts 4 m past point 350 with 22° yaw relative to the road
 and 26 m/s along it. Live tire forces determine the slide. At ticks
-12, 32 and 50 the car reached 20.92°, 17.95° and 14.51° sideslip.
-The last frame had 22 puffs, 50 tread segments and 65.27° FOV.
-The telemetry panel is hidden for capture only.
+12, 32 and 50 the car reached 20.98°, 18.26° and 15.28° sideslip.
+The last frame had 22 puffs, 50 tread segments and 65.01° FOV.
+The HUD is hidden for capture only.
 
-### Performance
+### R3 performance with main at `4cede85`
+
+NVIDIA T500, Godot 4.5.1 Compatibility at 1280×720, VSync off and
+120 Hz physics. Each launch started at 0% GPU utilization. Each sample
+used 45 warmup and 600 timed frames. The fixed camera stayed at point 350.
+Each slide run repeated the 54-tick maneuver with the powertrain and HUD
+active. Smoke, marks and streaks were active for all 2,400 timed drift frames.
+
+| View | Gold P95 ms | Last Light P95 ms |
+| --- | ---: | ---: |
+| Fixed chassis, first / repeat | 6.06 / 6.21 | 6.09 / 6.20 |
+| Drift, first / repeat | 8.47 / 8.61 | 9.01 / 8.82 |
+
+Worst quiet P95 was 9.01 ms, leaving 7.66 ms under 16.67 ms.
+The initial back-to-back series peaked at 9.17 ms before adding idle
+checks between launches. A separate Gold run with `--no-drift-fx`
+reported 0/600 active frames. The route regression is headless and
+does not measure full-drive frame pacing.
+
+### Original performance before integrating main
 
 Godot 4.5.1 Compatibility on NVIDIA T500 driver 621.47, 120 Hz physics,
 1280×720, VSync off. Each row uses 45 warmup frames and 600 timed
@@ -75,5 +94,6 @@ The profile exits with an error above budget or with insufficient active frames.
     godot --path game --disable-vsync --resolution 1280x720 -s tests/capture_drift.gd -- --profile
     godot --path game --disable-vsync --resolution 1280x720 -s ../tools/tests/profile_mcewen.gd
 
-In game, use F3 or launch with `-- --chassis` for rear slip.
+The chassis starts in Gold. F3 switches between chassis and arcade.
+F4 switches the full palette in either mode. Only the chassis simulates rear slip.
 Launching with `-- --no-drift-fx` restores both stock cameras.

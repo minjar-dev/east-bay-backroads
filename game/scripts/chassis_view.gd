@@ -16,7 +16,7 @@ func _ready() -> void:
 	effects.setup(camera)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
-	panel.position = Vector2(20, 20)
+	panel.position = Vector2(20, 47)
 	panel.add_theme_constant_override("outline_size", 6)
 	overlay.add_child(panel)
 	_physics_process(0)
@@ -35,7 +35,12 @@ func _physics_process(delta: float) -> void:
 	effects.step(delta, speed, car.wheels)
 
 func _process(_delta: float) -> void:
-	panel.text = "M3 tires    A/D or stick · steer    Space · push    T · spin    R · reset    F3 · arcade\n"
+	panel.text = "M · auto/manual    Q/E · shift\n"
+	var p := car.powertrain
+	var gear := "R" if car.controls.reverse else str(p.gear)
+	panel.text += "%s %s    %d RPM    Boost %3.0f%%    %s\n" % [
+		"Auto" if p.automatic else "Manual", gear, p.rpm, p.boost*100,
+		"ABS on" if p.abs_enabled else "ABS off"]
 	panel.text += car.controls.hud(car.steering.input) + "\n"
 	panel.text += "%.1f mph    steer %+.1f°    slip %+.1f°    yaw %+.1f°/s    %d Hz\n" % [
 		car.linear_velocity.length()/.44704, rad_to_deg(car.steering.angle), car.sideslip_deg,
@@ -46,10 +51,33 @@ func _process(_delta: float) -> void:
 			["FL","FR","RL","RR"][i], w.load_n, w.compression*1000, w.tire.ratio,
 			w.tire.angle_deg, w.tire.utilization*100, w.tire.surface]
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo):
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
 		return
-	match event.keycode:
+	var p := car.powertrain
+	if event is InputEventJoypadButton and event.device == car.controls.pad:
+		match event.button_index:
+			JOY_BUTTON_DPAD_UP:
+				p.automatic = not p.automatic
+			JOY_BUTTON_LEFT_SHOULDER:
+				_shift(-1)
+			JOY_BUTTON_RIGHT_SHOULDER:
+				_shift(1)
+	elif event is InputEventKey:
+		_handle_key(event.keycode)
+
+func _shift(direction: int) -> void:
+	if not car.powertrain.automatic and not car.controls.reverse:
+		car.powertrain.shift(direction)
+
+func _handle_key(key: Key) -> void:
+	match key:
+		KEY_M:
+			car.powertrain.automatic = not car.powertrain.automatic
+		KEY_Q:
+			_shift(-1)
+		KEY_E:
+			_shift(1)
 		KEY_T:
 			car.spin_pulse()
 		KEY_R:

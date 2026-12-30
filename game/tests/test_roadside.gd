@@ -61,6 +61,7 @@ func run() -> void:
 	var headless := DisplayServer.get_name() == "headless"
 	var world := preload("res://scenes/main.tscn").instantiate()
 	world.set("show_roadside", not headless)
+	world.start_arcade = true
 	root.add_child(world)
 	var road: Array[Vector3] = world.get_node("car").centerline
 	var transforms := {}

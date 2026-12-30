@@ -46,10 +46,6 @@ func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 func drive() -> float:
 	return -.35 if reverse else throttle
 
-# Provisional total wheel torque in Nm, split between two wheels per axle.
-func braking(rear: bool) -> float:
-	return maxf(2200 if rear and handbrake else 0, brake*4600*(.175 if rear else .325))
-
 func arcade_speed(speed: float, accel: float, decel: float, drag: float, dt: float) -> float:
 	if brake > 0 or handbrake:
 		return move_toward(speed,0,decel*maxf(brake,.5 if handbrake else 0)*dt)
@@ -59,5 +55,5 @@ func arcade_speed(speed: float, accel: float, decel: float, drag: float, dt: flo
 
 func hud(input: float) -> String:
 	var device := Input.get_joy_name(pad) if pad >= 0 else "No gamepad"
-	return "%s   Throttle %3.0f%%   Brake %3.0f%%   Steer %+.0f%%	%s %s" % [
+	return "W · accelerate    A/D · steer    S or Space · brake    Ctrl · handbrake    V · reverse\n%s   Throttle %3.0f%%   Brake %3.0f%%   Steer %+.0f%%	%s %s" % [
 		device,throttle*100,brake*100,input*100,"REV" if reverse else "","HANDBRAKE" if handbrake else ""]

@@ -3,13 +3,14 @@
 Automate [handling test 01](handling-spec.md) using the [three drives](driving-feel.md).
 Use the right bend at zero-based M1 point 352, with a speed gate across the
 road 25 horizontal metres down the outgoing segment. Use the real collision
-meshes and the F3 chassis at 120 Hz. Route data © OpenStreetMap contributors.
+meshes and the chassis at 120 Hz. Route data © OpenStreetMap contributors.
 
 Each run starts rolling at the same speed on the approach. Coast into the
 same turn-in without braking. Replay the same stick input against road
 position. Only the trigger changes. Wait for straight wheels, squeeze as
-lock unwinds, or floor it under lock. F3 uses provisional 40/60 wheel
-torque without gears, boost or TC. Keep that setup fixed across passes.
+lock unwinds, or floor it under lock. The Dec 29 baseline used provisional
+40/60 wheel torque. The [Dec 30 follow-up](m3-powertrain.md) uses gears
+and boost. Keep the car setup fixed across passes.
 
 ## Acceptance
 

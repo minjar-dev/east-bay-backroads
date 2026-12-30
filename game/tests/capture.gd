@@ -13,6 +13,7 @@ func capture() -> void:
 	var scene := load("res://scenes/main.tscn") as PackedScene
 	var world := scene.instantiate()
 	world.set("use_cel_shader", label != "smooth")
+	world.start_arcade = true
 	root.add_child(world)
 	world.get_node("car").set_physics_process(false)
 	var camera := Camera3D.new()

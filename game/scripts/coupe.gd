@@ -13,6 +13,11 @@ const SILVER := Color("#d9d7c9")
 const RUBBER := Color("#292735")
 const CEL := preload("res://scripts/coupe.gdshader")
 
+var last_light := false:
+	set(value):
+		last_light = value
+		if is_node_ready():
+			_material.set_shader_parameter("last_light", value)
 var hubs: Array[Node3D] = []
 var _builder := SurfaceTool.new()
 var _material := ShaderMaterial.new()
@@ -20,6 +25,7 @@ var _roll := 0.0
 
 func _ready() -> void:
 	_material.shader = CEL
+	_material.set_shader_parameter("last_light", last_light)
 	var ink := ShaderMaterial.new()
 	ink.shader = preload("res://assets/ink.gdshader")
 	_material.next_pass = ink

@@ -10,12 +10,16 @@ func press(key: Key, down: bool) -> void:
 	event.pressed = down
 	Input.parse_input_event(event)
 
+func tap(key: Key) -> void:
+	press(key,true)
+	await process_frame
+	press(key,false)
+	for tick in 30:
+		await physics_frame
+
 func run() -> void:
 	var world := preload("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
-	press(KEY_F3,true)
-	await process_frame
-	press(KEY_F3,false)
 	for i in 120:
 		await physics_frame
 	var car := world.get_node("car") as Chassis
@@ -39,4 +43,14 @@ func run() -> void:
 		await physics_frame
 	var backing := -car.linear_velocity.dot(car.global_basis.z)
 	print("Reverse speed ",backing," m/s")
-	quit(0 if moving>3 and stopped<.35 and backing<-.5 else 1)
+	press(KEY_V,false)
+	await tap(KEY_R)
+	await tap(KEY_M)
+	await tap(KEY_E)
+	var manual := not car.powertrain.automatic and car.powertrain.gear == 2
+	await tap(KEY_Q)
+	manual = manual and car.powertrain.gear == 1
+	await tap(KEY_M)
+	print("Manual shifts and auto return: ", manual and car.powertrain.automatic)
+	var passed := moving > 3 and stopped < .35 and backing < -.5
+	quit(0 if passed and manual and car.powertrain.automatic else 1)

@@ -48,7 +48,7 @@ func _ready() -> void:
 		effects.setup($camera_pivot/chase_camera)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
-	panel.position = Vector2(20,20)
+	panel.position = Vector2(20, 47)
 	panel.add_theme_constant_override("outline_size",6)
 	overlay.add_child(panel)
 	var terrain: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/m1_terrain.meta.json"))
