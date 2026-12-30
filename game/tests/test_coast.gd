@@ -9,6 +9,7 @@ func run() -> void:
 	root.add_child(world)
 	world._start_chassis()
 	var car := world.get_node("car") as RigidBody3D
+	car.set("tires_enabled",false) # Pure ballistic suspension fixture.
 	var start := car.position
 	var contacts := 0
 	var total := 0

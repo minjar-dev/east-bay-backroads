@@ -10,7 +10,26 @@ const G := 9.81
 @export var bump_travel := 0.095
 @export var pitch_compliance := 0.43
 
+const Tire := preload("res://scripts/tire.gd")
+const Steering := preload("res://scripts/steering.gd")
+@export var tires_enabled := true
+@export_range(.03,.08,.001) var relaxation_s := .05
+@export_range(.1,2,.01) var peak_mu := 1.10
+@export_range(.5,1,.01) var load_exponent := .92
+@export_range(.5,4,.1) var wheel_inertia := 1.3
+var steering := Steering.new()
+var steer_request := 0.0
+var keyboard_request := true
+var sideslip_deg := 0.0
+var reset_pending := false
+const CELL := 32.0
+var segments := {}
+var half_width := 3.5
+
 class Wheel:
+	var tire := Tire.new()
+	var surface := "air"
+	var velocity := Vector2.ZERO
 	var mount: Vector3
 	var contact := false
 	var point := Vector3.ZERO
@@ -53,6 +72,12 @@ func _ready() -> void:
 		var corner_mass := mass * (front_share if axle == 0 else 1.0 - front_share) / 2
 		var omega := TAU * frequency_hz[axle]
 		var w := Wheel.new()
+		w.tire.reference_load = mass * G / 4
+		w.tire.relaxation = relaxation_s
+		w.tire.mu = peak_mu
+		w.tire.exponent = load_exponent
+		w.tire.inertia = wheel_inertia
+		w.tire.omega = -linear_velocity.dot(basis.z) / Coupe.R
 		w.mount = Vector3(Coupe.TRACK * (-0.5 if i%2 == 0 else 0.5), 0,
 				midpoint + Coupe.BASE * (axle - 0.5))
 		w.spring = corner_mass * omega * omega
@@ -62,7 +87,16 @@ func _ready() -> void:
 		wheels.append(w)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	# Discard the last pre-reset contact impulse still queued by the physics server.
+	if reset_pending:
+		state.linear_velocity = Vector3.ZERO
+		state.angular_velocity = Vector3.ZERO
+		reset_pending = false
 	var pose := state.transform
+	var local := pose.basis.transposed() * state.linear_velocity
+	sideslip_deg = rad_to_deg(atan2(local.x, maxf(absf(local.z),1.5)))
+	var steer := steering.step(steer_request, keyboard_request, Vector2(local.x,local.z).length(),
+			sideslip_deg, state.angular_velocity.dot(pose.basis.y), state.step)
 	var up := pose.basis.y
 	var space := state.get_space_state()
 	var pitch_delta := 0.0
@@ -81,6 +115,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			supported = false
 			continue
 		w.point = hit.position
+		if tires_enabled:
+			w.surface = surface_at(hit.collider, w.point)
 		w.normal = hit.normal
 		w.compression = (w.point - w.ray.to).dot(up)
 		var velocity := state.linear_velocity + state.angular_velocity.cross(w.point - pose.origin)
@@ -99,5 +135,71 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if w.contact:
 			w.load_n = maxf(0, w.load_n + (-coupling if i < 2 else coupling))
 			state.apply_force(w.normal * w.load_n, w.point - pose.origin)
-		model.hubs[3-i].position.y = Coupe.R + w.compression - w.sag
-	model.animate_wheels(-state.linear_velocity.dot(pose.basis.z) * state.step, 0)
+		var hub := model.hubs[3-i]
+		hub.position.y = Coupe.R + w.compression - w.sag
+		hub.rotation.y = steer if i < 2 else 0.0
+		if tires_enabled:
+			_apply_tire(state, w, hub.rotation.y)
+			hub.get_child(0).rotation.x = w.tire.spin
+
+func _apply_tire(state: PhysicsDirectBodyState3D, w: Wheel, angle: float) -> void:
+	if w.load_n <= 0:
+		w.velocity = Vector2.ZERO
+		w.tire.step(w.velocity,0,"air",state.step)
+		return
+	var pose := state.transform
+	var arm := w.point - pose.origin
+	var velocity := state.linear_velocity + state.angular_velocity.cross(arm)
+	var direction := (-pose.basis.z).rotated(pose.basis.y, angle)
+	var forward := direction.slide(w.normal).normalized()
+	var right := forward.cross(w.normal)
+	w.velocity = Vector2(velocity.dot(forward),velocity.dot(right))
+	w.tire.step(w.velocity,w.load_n,w.surface,state.step)
+	state.apply_force(forward*w.tire.force.x + right*w.tire.force.y,arm)
+
+# Index only segments within reach of each cell, once at handoff.
+func set_route(route: Array[Vector3], width: float) -> void:
+	half_width = width
+	segments.clear()
+	for i in range(1,route.size()):
+		var a := Vector2(route[i-1].x,route[i-1].z)
+		var b := Vector2(route[i].x,route[i].z)
+		var bounds := Rect2(a,b-a).abs().grow(half_width + 1.0)
+		var low := Vector2i((bounds.position/CELL).floor())
+		var high := Vector2i((bounds.end/CELL).floor())
+		for x in range(low.x,high.x+1):
+			for y in range(low.y,high.y+1):
+				var cell := Vector2i(x,y)
+				if not segments.has(cell):
+					segments[cell] = []
+				segments[cell].append([a,b])
+
+func surface_at(collider: Object, point: Vector3) -> String:
+	var material := String(collider.get_meta("surface","asphalt"))
+	if segments.is_empty() or material not in ["asphalt","grass"]:
+		return material
+	var p := Vector2(point.x,point.z)
+	var nearest := INF
+	for edge in segments.get(Vector2i((p/CELL).floor()),[]):
+		var closest := Geometry2D.get_closest_point_to_segment(p,edge[0],edge[1])
+		nearest = minf(nearest,p.distance_squared_to(closest))
+	var distance := sqrt(nearest)
+	if material == "grass":
+		return "gravel" if distance < half_width + 1.0 else "grass"
+	# Same normalized stripe widths as road_asphalt.gdshader.
+	var d := distance/(2*half_width)
+	return "paint" if absf(d-.466)<.009 or absf(d-.018)<.008 else "asphalt"
+
+func spin_pulse() -> void:
+	for w in wheels:
+		w.tire.omega += 12.0/Coupe.R
+
+func reset_motion() -> void:
+	reset_pending = true
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	steering = Steering.new()
+	for w in wheels:
+		w.tire.omega = 0
+		w.tire.spin = 0
+		w.tire.step(Vector2.ZERO,0,"air",0)

@@ -24,6 +24,7 @@ func run() -> void:
 	ground.add_child(shape)
 	root.add_child(ground)
 	var car := Chassis.new()
+	car.tires_enabled = false # Isolate spring moments from contact patch forces.
 	car.position.y = 0.75
 	root.add_child(car)
 	await settle()

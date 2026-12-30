@@ -1,0 +1,70 @@
+extends RefCounted
+
+# Wheel coordinates are (forward, right). Positive spin rolls forward.
+const LAT := [Vector2(0,0), Vector2(2,.40), Vector2(4,.72), Vector2(6,.93),
+	Vector2(8,1), Vector2(10,.98), Vector2(15,.91), Vector2(20,.85),
+	Vector2(30,.78), Vector2(45,.70), Vector2(60,.65), Vector2(90,.60)]
+const LONG := [Vector2(0,0), Vector2(.03,.45), Vector2(.06,.76),
+	Vector2(.10,.98), Vector2(.12,1), Vector2(.20,.95), Vector2(.40,.85),
+	Vector2(.70,.76), Vector2(1,.70)]
+const GRIP := {"asphalt":1.0, "worn":.95, "paint":.90, "gravel":.60, "dirt":.55, "grass":.45}
+const R := preload("res://scripts/coupe.gd").R
+const SUBSTEPS := 8
+var reference_load := 3000.0
+var inertia := 1.3
+var relaxation := .05
+var mu := 1.10
+var exponent := .92
+var omega := 0.0
+var spin := 0.0
+var ratio := 0.0
+var angle_deg := 0.0
+var utilization := 0.0
+var surface := "air"
+var force := Vector2.ZERO
+var filtered := Vector2.ZERO
+
+static func curve(points: Array, x: float) -> float:
+	var prev: Vector2 = points[0]
+	for p: Vector2 in points:
+		if p.x > prev.x and x <= p.x:
+			return lerpf(prev.y, p.y, inverse_lerp(prev.x, p.x, x))
+		prev = p
+	return prev.y
+
+static func demand(slip: float, angle: float) -> Vector2:
+	var fx := signf(slip) * curve(LONG,absf(slip))
+	var fy := -signf(angle) * curve(LAT,absf(angle))
+	# Both pure axes have the same peak coefficient in this spec.
+	return Vector2(fx,fy).limit_length(1.0)
+
+func capacity(load_n: float, material: String) -> float:
+	return mu * float(GRIP.get(material,1.0)) * reference_load * pow(load_n/reference_load,exponent)
+
+func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
+	force = Vector2.ZERO
+	utilization = 0
+	surface = material
+	if load_n <= 0:
+		surface = "air"
+		filtered = Vector2.ZERO
+		angle_deg = 0
+		ratio = 0
+		spin = fposmod(spin + omega*dt,TAU)
+		return
+	var peak := capacity(load_n, material)
+	var h := dt/SUBSTEPS
+	var blend := 1.0 - exp(-h/relaxation)
+	# Regularize the slip equations at walking speed, including reverse.
+	var denominator := maxf(absf(speed.x), 1.5)
+	angle_deg = rad_to_deg(atan2(speed.y,denominator))
+	# Resolve fast wheel spin within a chassis tick. Apply the same impulse
+	# to the wheel and the body, with opposite reaction at the tread.
+	for i in SUBSTEPS:
+		ratio = (omega*R-speed.x)/denominator
+		filtered = filtered.lerp(demand(ratio,angle_deg),blend)
+		var instant := filtered * peak
+		omega -= instant.x * R * h / inertia
+		spin = fposmod(spin + omega*h,TAU)
+		force += instant/SUBSTEPS
+	utilization = force.length()/peak

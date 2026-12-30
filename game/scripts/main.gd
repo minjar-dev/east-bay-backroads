@@ -145,9 +145,12 @@ func _start_chassis() -> void:
 	for surface in [$road, $terrain]:
 		for part: MeshInstance3D in surface.find_children("*", "MeshInstance3D", true, false):
 			part.create_trimesh_collision()
+			for body_node in part.find_children("*","StaticBody3D",true,false):
+				body_node.set_meta("surface","grass" if surface == $terrain else "asphalt")
 	var old := $car as ArcadeCar
 	var body := preload("res://scripts/chassis.gd").new()
 	body.name = "car"
+	body.set_route(old.centerline, old.road_half_width)
 	body.transform = old.transform
 	body.position.y += 0.12
 	body.linear_velocity = old.velocity
