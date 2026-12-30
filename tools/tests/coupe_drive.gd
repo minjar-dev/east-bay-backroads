@@ -50,7 +50,7 @@ func run() -> void:
 	var trace := PackedFloat32Array()
 	var last_pos: Vector3 = car.position
 	var roll := 0.0
-	for tick in 40000:
+	for tick in 667 * Engine.physics_ticks_per_second:
 		await physics_frame
 		var pos := flat(car.position)
 		var forward: Vector3 = -car.basis.z
