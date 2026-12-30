@@ -1,0 +1,7 @@
+speed_mps=19.971
+chassis_sideslip_deg=5.671
+FL angle_deg=5.627 utilization=0.8655
+FR angle_deg=5.649 utilization=0.8658
+RL angle_deg=5.256 utilization=0.8580
+RR angle_deg=5.276 utilization=0.8584
+attribution=© OpenStreetMap contributors

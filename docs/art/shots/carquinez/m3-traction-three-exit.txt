@@ -1,0 +1,5 @@
+California Gold, 1280x720, McEwen bend 352. © OpenStreetMap contributors.
+cautious: gate 24.560 m/s, peak/mean utilization 99.56/66.77%, offset 0.774 m, sideslip 4.54°, shoulder 0 ticks
+smooth: gate 25.997 m/s, peak/mean utilization 99.97/68.93%, offset 1.218 m, sideslip 4.38°, shoulder 0 ticks
+early power: gate 27.874 m/s, peak/mean utilization 99.98/70.16%, offset 3.402 m, sideslip 3.45°, shoulder 17 ticks
+Panels retain the FL/FR over RL/RR utilization display.

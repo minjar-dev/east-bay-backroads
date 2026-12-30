@@ -174,6 +174,14 @@ func capture_gate(world: Node, car: Chassis, name: String) -> void:
 	camera.fov = 60
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	world.add_child(camera)
+	var layer := CanvasLayer.new()
+	var hud := preload("res://scripts/traction_hud.gd").new()
+	hud.position = Vector2(1128, 48)
+	for i in 4:
+		hud.values[i] = car.wheels[i].tire.utilization
+		hud.colors[i] = Color("ef4b45") if hud.values[i] >= .95 else Color("f0a43a") if hud.values[i] >= .70 else Color("55a9d6")
+	layer.add_child(hud)
+	world.add_child(layer)
 	camera.current = true
 	var forward := -car.global_basis.z.slide(Vector3.UP).normalized()
 	camera.position = car.position - forward * 5.5 + Vector3.UP * 1.8
@@ -184,4 +192,5 @@ func capture_gate(world: Node, car: Chassis, name: String) -> void:
 	var path := "user://exit-%s.jpg" % name
 	check(root.get_texture().get_image().save_jpg(path, .94) == OK, "Failed to save " + path)
 	print(ProjectSettings.globalize_path(path))
+	layer.free()
 	camera.free()
