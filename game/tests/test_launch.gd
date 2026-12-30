@@ -1,0 +1,98 @@
+extends SceneTree
+
+const Chassis := preload("res://scripts/chassis.gd")
+const Arcade := preload("res://scripts/car.gd")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		push_error(message)
+		failures += 1
+
+func tap(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	await process_frame
+	await process_frame
+
+func check_view(arcade: bool, dusk: bool) -> void:
+	var world := current_scene
+	var car := world.get_node("car")
+	check(car is Arcade if arcade else car is Chassis, "Wrong drive mode")
+	check(car.is_ancestor_of(root.get_camera_3d()), "Inactive chase camera")
+	var mode := "ARCADE" if arcade else "CHASSIS"
+	var palette := "LAST LIGHT" if dusk else "GOLD"
+	var hud := ""
+	for label in world.find_children("*", "Label", true, false):
+		hud += label.text + "\n"
+	check(mode + " · " + palette in hud, "Missing HUD mode or palette")
+	var drive_hint := "F3 · chassis" if arcade else "F3 · arcade"
+	var palette_hint := "F4 · Gold" if dusk else "F4 · Last Light"
+	for hint in [drive_hint, palette_hint, "Space · brake"]:
+		check(hint in hud, "Missing hint " + hint)
+	check("Space · push" not in hud, "Stale push hint")
+	var env: Environment = world.get_node("environment").environment
+	check(env.sky.sky_material.sky_top_color.is_equal_approx(Color("54478a" if dusk else "659bd8")), "Sky")
+	check(is_equal_approx(env.fog_sky_affect, 0.15 if dusk else 1.0), "Fog")
+	check(world.get_node("sun").light_color.is_equal_approx(Color("ff936e") if dusk else world.SUN_COLOR), "Sun")
+	check(world.get_node("Roadside").material.get_shader_parameter("last_light") == dusk, "Roadside")
+	for group in ["terrain", "road"]:
+		var mesh := world.get_node(group).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var param := "grass_color" if group == "terrain" else "base_color"
+		var gold: Color = world.GRASS_COLOR if group == "terrain" else world.ROAD_COLOR
+		var dark := Color("604054" if group == "terrain" else "302748")
+		check(mesh.material_override.get_shader_parameter(param).is_equal_approx(dark if dusk else gold), group)
+		check(mesh.material_override.next_pass == null, group + " must stay unlined")
+	print(mode, " · ", palette, " at ", car.position)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var arcade := "--arcade" in args and "--chassis" not in args
+	var dusk := "--last-light" in args
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	var world := current_scene
+	var first := world.get_node("car")
+	var spawn: Vector3 = first.position
+	var path: Array[Vector3] = []
+	if arcade:
+		path = first.centerline
+	print("Scene ready at ", Time.get_ticks_msec(), " ms")
+	if not (first is Arcade if arcade else first is Chassis):
+		push_error("Incorrect launch mode")
+		quit(1)
+		return
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		print("First draw at ", Time.get_ticks_msec(), " ms")
+	await process_frame
+	await process_frame
+	check_view(arcade, dusk)
+	await tap(KEY_F4)
+	check_view(arcade, not dusk)
+	check(world.get_node("car") == first, "F4 replaced car")
+	await tap(KEY_F3)
+	check_view(not arcade, not dusk)
+	var second := world.get_node("car")
+	if not arcade:
+		path = second.centerline
+	var expected := path[6].lerp(path[7], 0.2) + Vector3.UP * 0.62
+	var chassis_spawn: Vector3 = root.get_camera_3d().get_parent().start.origin if arcade else spawn
+	check(chassis_spawn.distance_to(expected) < 0.02, "Wrong first straight")
+	var count := world.find_children("*", "StaticBody3D", true, false).size()
+	await tap(KEY_F4)
+	check_view(not arcade, dusk)
+	check(world.get_node("car") == second, "F4 replaced second car")
+	await tap(KEY_F3)
+	check_view(arcade, dusk)
+	check(count > 0 and world.find_children("*", "StaticBody3D", true, false).size() == count, "Collision duplication")
+	print("Launch failures ", failures)
+	quit(1 if failures else 0)

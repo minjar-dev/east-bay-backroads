@@ -46,6 +46,7 @@ func run() -> void:
 		quit(1)
 		return
 	world.show_roadside = capture
+	world.start_arcade = true
 	root.add_child(world)
 	if not world.has_node("road") or not world.has_node("terrain"):
 		push_error("Missing collision meshes. Check the README asset build.")
