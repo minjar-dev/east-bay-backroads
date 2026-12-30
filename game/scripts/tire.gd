@@ -7,7 +7,8 @@ const LAT := [Vector2(0,0), Vector2(2,.40), Vector2(4,.72), Vector2(6,.93),
 const LONG := [Vector2(0,0), Vector2(.03,.45), Vector2(.06,.76),
 	Vector2(.10,.98), Vector2(.12,1), Vector2(.20,.95), Vector2(.40,.85),
 	Vector2(.70,.76), Vector2(1,.70)]
-const GRIP := {"asphalt":1.0, "worn":.95, "paint":.90, "gravel":.60, "dirt":.55, "grass":.45}
+const GRIP := {"asphalt":1.0, "worn":.95, "paint":.90, "gravel":.83, "dirt":.79, "grass":.75}
+const EXTRA_ROLLING := {"gravel":.035, "dirt":.05, "grass":.07}
 const R := preload("res://scripts/coupe.gd").R
 const SUBSTEPS := 8
 var reference_load := 3000.0

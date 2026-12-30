@@ -153,7 +153,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		hub.rotation.y = steer if i < 2 else 0.0
 		if tires_enabled:
 			w.tire.drive_nm = powertrain.drive_nm[i]
-			w.tire.brake_nm = powertrain.brake_nm[i] + rolling_coefficient * w.load_n * Coupe.R
+			var rolling := rolling_coefficient + float(Tire.EXTRA_ROLLING.get(w.surface, 0.0))
+			w.tire.brake_nm = powertrain.brake_nm[i] + rolling * w.load_n * Coupe.R
 			var service_only := controls.brake > 0 and not (i >= 2 and controls.handbrake)
 			w.tire.abs_slip = powertrain.abs_slip if powertrain.abs_enabled and service_only else 0.0
 			_apply_tire(state, w, hub.rotation.y)
