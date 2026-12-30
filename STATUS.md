@@ -23,3 +23,9 @@ These are design targets. The [art bible](docs/art-bible.md) holds the palette v
 Decide whether the first formal mode needs a timer, personal bests or a ghost, how much HUD it needs, and which assists feel right after driving. A fixed run length and a progression system are uncommitted.
 
 Keep traffic, police, multiplayer, story, damage, a garage economy and continuous day/night or weather changes outside the proof of concept.
+
+## Coordinator queue / known issues (CC, Dec 29)
+- Queue: brake+controller -> FPS profile/fix (target 60) -> M3 handling slices -> style slices (docs/style-spec.md).
+- FPS <30 since full road; profile before optimizing, foliage fade + shadow cap likely.
+- Verify road coverage everywhere + off-road height-follow on full-segment drive.
+- docs/STATUS.md on main is superseded by this root STATUS.md; delete on merge.
