@@ -20,6 +20,11 @@ func _ready() -> void:
 	reset_physics_interpolation()
 
 func _physics_process(_delta: float) -> void:
+	var keys := float(Input.is_key_pressed(KEY_A)) - float(Input.is_key_pressed(KEY_D))
+	var pads := Input.get_connected_joypads()
+	var stick := -Input.get_joy_axis(pads[0],JOY_AXIS_LEFT_X) if not pads.is_empty() else 0.0
+	car.keyboard_request = keys != 0 or absf(stick) <= .05
+	car.steer_request = keys if car.keyboard_request else stick
 	var forward := -car.global_basis.z
 	forward.y = 0
 	if forward.length_squared() > 0.001:
@@ -27,15 +32,15 @@ func _physics_process(_delta: float) -> void:
 		camera.look_at(car.global_position + Vector3.UP * 0.35)
 
 func _process(_delta: float) -> void:
-	panel.text = "M3 suspension     Space · coast impulse     R · reset     F3 · restart arcade\n"
-	panel.text += "%.1f m/s    pitch %+.2f°    roll %+.2f°    %d Hz\n" % [
-		car.linear_velocity.length(), car.rotation_degrees.x, car.rotation_degrees.z,
-		Engine.physics_ticks_per_second]
+	panel.text = "M3 tires    A/D or stick · steer    Space · push    T · spin    R · reset    F3 · arcade\n"
+	panel.text += "%.1f mph    steer %+.1f°    slip %+.1f°    yaw %+.1f°/s    %d Hz\n" % [
+		car.linear_velocity.length()/.44704, rad_to_deg(car.steering.angle), car.sideslip_deg,
+		rad_to_deg(car.angular_velocity.dot(car.global_basis.y)), Engine.physics_ticks_per_second]
 	for i in 4:
 		var w := car.wheels[i]
-		panel.text += "%s    %4.0f N    %3.0f mm    %+.2f m/s    %s\n" % [
-			["FL", "FR", "RL", "RR"][i], w.load_n, w.compression * 1000,
-			w.compression_speed, "contact" if w.contact else "air"]
+		panel.text += "%s   %4.0f N   %3.0f mm   ratio %+.2f   angle %+.1f°   grip %3.0f%%   %s\n" % [
+			["FL","FR","RL","RR"][i], w.load_n, w.compression*1000, w.tire.ratio,
+			w.tire.angle_deg, w.tire.utilization*100, w.tire.surface]
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -43,10 +48,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_SPACE:
 			car.apply_central_impulse(-car.global_basis.z * car.mass * 5.0)
+			for w in car.wheels:
+				w.tire.omega += 5.0/Chassis.Coupe.R
+		KEY_T:
+			car.spin_pulse()
 		KEY_R:
 			car.global_transform = start
-			car.linear_velocity = Vector3.ZERO
-			car.angular_velocity = Vector3.ZERO
+			car.reset_motion()
 			car.reset_physics_interpolation()
 			_physics_process(0)
 			reset_physics_interpolation()

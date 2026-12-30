@@ -61,19 +61,18 @@ If an earlier failed import persists, reimport both glTF scenes in the editor.
 - [ ] Skyline Blvd (Oakland)
 - [ ] Norris Canyon / Crow Canyon (San Ramon/Castro Valley)
 
-## M3 suspension preview
+## M3 tire and steering preview
 
-Press **F3** while driving to switch the coupe to a free-rolling chassis at
-the current pose and speed. From the start, it drops onto the straight
-between route samples 6 and 7 because the first road cross-section leaves
-the rear axle beyond the mesh. You can also run `godot --path game -- --chassis`.
-Creating collision meshes may briefly pause the game.
+Run the game and press **F3** to transfer from arcade driving at your current
+speed, or launch with `godot --path game -- --chassis`. At the route start
+the preview uses the first long straight so all four wheels have pavement.
+Allow a moment for the road and terrain collision meshes to build.
 
-- **Space** adds a 5 m/s forward impulse for a coast test.
-- **R** resets the chassis to the entry pose at rest.
-- **F3** restarts the original arcade drive.
+- **Space** adds 5 m/s of forward speed and matching wheel speed. Tap three times for about 34 mph.
+- **A/D** or the **left stick** steer. The steering limit decreases with speed.
+- **T** spins up all four wheels once. Try it mid-turn and watch grip use and slip ratio.
+- **R** resets at the handoff pose. **F3** restarts arcade driving.
 
-This slice has no tire forces, steering, drivetrain or brakes. It can slide
-sideways on slopes. The HUD shows each spring's compression from full
-extension, compression velocity and normal load. Guardrails remain visual.
-See [handling targets](docs/handling-spec.md) and [test notes](docs/m3-chassis.md).
+The preview has free-rolling wheels. Engine, AWD and braking are planned for
+slice 3. Guardrails are visual. See [handling targets](docs/handling-spec.md),
+[suspension checks](docs/m3-chassis.md) and [tire checks](docs/m3-tires.md).
