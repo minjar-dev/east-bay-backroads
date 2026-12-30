@@ -23,6 +23,9 @@ real-world data. Arcade-leaning handling, sim-respecting roads.
 The playable prototype covers Carquinez Scenic Drive and McEwen Road.
 Use W/S for throttle and reverse, A/D to steer.
 
+See [design status](STATUS.md) for the single-player scope, visual direction,
+handling goals and open decisions.
+
 ## Run from a fresh checkout
 
 Run these commands in PowerShell from the repository root with Python 3
