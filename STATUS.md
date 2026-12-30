@@ -30,6 +30,24 @@ Decide whether the first formal mode needs a timer, personal bests or a ghost, h
 
 Keep traffic, police, multiplayer, story, damage, a garage economy and continuous day/night or weather changes outside the proof of concept.
 
+### Traction spectrum · Dec 30
+
+On `m3/traction-spectrum`, the tire curve now retains a progressive post-peak
+plateau through recoverable 15–45° slides. A mirrored recovery matrix passed
+five times per direction at 30/60/120 FPS: road use was 0.423 / 1.199 / 2.783 /
+4.324 m for 8/15/25/35°, with no snapback above 8.89°. Prompt 45° caught 5/5;
+a 0.30 s delay missed 5/5. Continuous scrub/squeal, graduated asphalt smoke
+and marks, four-tire utilization bars and additive rumble now read simulation
+state only.
+
+The three exits remain distinct at 24.560 / 25.997 / 27.874 m/s; early power
+still uses 17 shoulder ticks and the 0.725 s lift stays paved at 24.790 m/s.
+Gold slide performance was 4.34 ms median and 8.63 ms P95 on the T500. All
+122 Python tests and 18 headless Godot tests passed. Five review captures,
+telemetry sidecars and the 181-sample curve artifact are in
+`docs/art/shots/carquinez/`. James should judge audio and rumble strength on a
+physical controller before merge; this branch must not be merged by Codex.
+
 ## Coordinator queue and known issues
 
 ### Integration queue · Dec 30

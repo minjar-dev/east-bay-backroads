@@ -157,3 +157,42 @@ run was early power from feedback alone, the slice is not accepted.
 - Three-exit regression remains distinct and its results are appended here by
   the implementation owner.
 - Road data shipped with the captures retains “© OpenStreetMap contributors”.
+
+## Implementation note · Dec 30, 2026
+
+The first recovery run with the approved curve passed the 8° and 15° road-use
+gates, but used 4.54 m from 25°, 7.94 m from 35°, and reached the 45° gate
+misaligned. Slice 3 therefore raised the post-peak knots, as permitted above,
+while retaining the 8° peak and a monotonic fall: 10° .995, 15° .98, 20° .96,
+30° .92, 45° .86, 60° .74 and 90° .60. The verified recovery matrix below is
+the acceptance check for this revision.
+
+## Verified results · Dec 30, 2026
+
+The pure-function artifact contains 181 samples from −90° through +90° and
+all 12 revised knots. Both signs match exactly and every knot error is below
+0.005 normalized force. The labeled plot and CSV are in
+`docs/art/shots/carquinez/m3-traction-curve.*`.
+
+The mirrored recovery fixture passed five of five repeats in both directions
+at 30, 60 and 120 fixed FPS. Representative prompt results were:
+
+| Start | Road use | Settle | Peak / mean use | Snapback | Gate heading |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8° | 0.423 m | 0.192 s | .950 / .191 | 3.25° | 0.15° |
+| 15° | 1.199 m | 0.292 s | .972 / .277 | 3.28° | 0.30° |
+| 25° | 2.783 m | 0.458 s | .995 / .556 | 4.75° | 0.64° |
+| 35° | 4.324 m | 0.608 s | .996 / .713 | 8.89° | 1.43° |
+| 45° | 6.381 m | 0.875 s | .999 / .834 | 10.81° | 3.86° |
+
+Prompt 45° recovered five of five; delaying the same replay by 0.30 s missed
+the heading gate five of five. At 25°, 35% throttle settled in 0.458 s versus
+0.492 s coasting and 0.500 s at full throttle. Repeats were deterministic to
+the printed precision, inside the 2% / 0.10 m gates.
+
+The three-exit regression passed twice: cautious 24.560 m/s and smooth 25.997
+m/s stayed paved; early power reached 27.874 m/s with 17 shoulder ticks; the
+0.725 s lift stayed paved at 24.790 m/s. The T500 Gold slide profile measured
+4.34 ms median and 8.63 ms P95 over 600 active frames, leaving 8.04 ms under
+the 16.67 ms budget. Python reported 122/122 tests passing. The headless Godot
+suite reported 18/18 after making the route material fixture deterministic.
