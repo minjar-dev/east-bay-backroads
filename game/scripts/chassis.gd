@@ -212,6 +212,12 @@ func spin_pulse() -> void:
 	for w in wheels:
 		w.tire.omega += 12.0/Coupe.R
 
+func abs_active() -> bool:
+	for w in wheels:
+		if w.tire.abs_active:
+			return true
+	return false
+
 func reset_motion() -> void:
 	reset_pending = true
 	linear_velocity = Vector3.ZERO

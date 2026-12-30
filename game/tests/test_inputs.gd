@@ -18,11 +18,11 @@ func _initialize() -> void:
 		for tick in 120:
 			c.pedals(x,0,false,false,false,false,false,0,DT)
 			s.step(x,false,0,0,0,DT)
-		check(c.throttle,[0,.15,.39,.68,1][i])
+		check(c.throttle,[0,.17,.42,.70,1][i])
 		check(s.input,[0,.11,.35,.65,1][i])
 		print(c.hud(s.input))
 		c.pedals(x,x,false,false,false,false,false,0,DT)
-		check(c.brake,[0,.23,.48,.74,1][i])
+		check(c.brake,[0,.35,.59,.81,1][i])
 		check(c.throttle,0)
 		print(c.hud(-s.input))
 	c.pedals(.03,.03,false,false,false,false,false,0,DT)

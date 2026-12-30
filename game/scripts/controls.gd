@@ -9,6 +9,12 @@ var keyboard := true
 var pad := -1
 var key_throttle := false
 
+static func brake_request(trigger: float) -> float:
+	return pow(clampf((trigger-.03)/.97,0,1),.72)
+
+static func throttle_request(trigger: float) -> float:
+	return pow(clampf((trigger-.03)/.97,0,1),1.2)
+
 func sample(speed: float, dt: float) -> void:
 	var pads := Input.get_connected_joypads()
 	var device := -1 if pads.is_empty() else int(pads[0])
@@ -29,13 +35,13 @@ func sample(speed: float, dt: float) -> void:
 
 func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 		rear: bool, back: bool, speed: float, dt: float) -> void:
-	brake = 1.0 if stop else clampf((lt-.03)/.97,0,1)
+	brake = 1.0 if stop else brake_request(lt)
 	handbrake = rear
 	reverse = back and brake == 0 and (reverse or absf(speed)<.35)
 	if brake > 0 or back or speed < -.35:
 		throttle = 0
 		return
-	var target := pow(clampf((rt-.03)/.97,0,1),1.3)
+	var target := throttle_request(rt)
 	if gas or target > 0:
 		key_throttle = gas
 	if gas:

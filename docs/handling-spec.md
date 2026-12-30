@@ -63,7 +63,7 @@ roll 3-5 deg @1g, pitch 2-4 deg braking, squat 1.5-3 deg.
 Validate load transfer dFz = m*a*h/L (~2580 N @1g braking); no duplicates.
 
 ## Engine / throttle / drivetrain / braking
-Throttle exponent 1.3, deadzone .03, open .08 s close .05 s; keyboard
+Throttle exponent 1.2, deadzone .03, open .08 s close .05 s; keyboard
 ramp .45 s, partial-throttle modifier 45%. Torque curve Nm: 1000:140,
 2000:230, 3000:370, 4000-4500:508, 5000:500, 5500:465, 6000:427,
 6500:390, 7000:350, 7200:325. Idle 900, redline 7200, boost onset
@@ -71,6 +71,9 @@ ramp .45 s, partial-throttle modifier 45%. Torque curve Nm: 1000:140,
 final 4.11, efficiency 85%, auto+sequential manual, rev match.
 AWD 40/60, diff locking front 20/10, rear 45/20, center 30 (power/coast).
 Braking 1.0-1.1 g, bias 65/35, ABS target slip .10-.15, handbrake rear.
+Controller brake response uses a .72 exponent after the .03 deadzone.
+Dec 30, 2026 · [Pedal measurements](m3-pedals.md) supersede the original
+1.3 throttle exponent and linear controller brake response.
 
 ## Slides
 Sideslip: 0-3 stable, 3-7 aggressive, 7-12 rotation, 12-20 power slide,

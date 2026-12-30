@@ -33,14 +33,18 @@ func _physics_process(delta: float) -> void:
 		camera.global_position = car.global_position - forward.normalized() * 5.5 + Vector3.UP * 1.8
 		camera.look_at(car.global_position + Vector3.UP * 0.35)
 	effects.step(delta, speed, car.wheels)
+	if car.abs_active() and car.controls.pad >= 0:
+		Input.start_joy_vibration(car.controls.pad, .18, .35, .06)
 
 func _process(_delta: float) -> void:
 	panel.text = "M · auto/manual    Q/E · shift\n"
 	var p := car.powertrain
+	var braking_abs := car.abs_active()
+	panel.modulate = Color(1.0,.66,.28) if braking_abs else Color.WHITE
 	var gear := "R" if car.controls.reverse else str(p.gear)
 	panel.text += "%s %s    %d RPM    Boost %3.0f%%    %s\n" % [
 		"Auto" if p.automatic else "Manual", gear, p.rpm, p.boost*100,
-		"ABS on" if p.abs_enabled else "ABS off"]
+		"ABS PULSE" if braking_abs else ("ABS ready" if p.abs_enabled else "ABS off")]
 	panel.text += car.controls.hud(car.steering.input) + "\n"
 	panel.text += "%.1f mph    steer %+.1f°    slip %+.1f°    yaw %+.1f°/s    %d Hz\n" % [
 		car.linear_velocity.length()/.44704, rad_to_deg(car.steering.angle), car.sideslip_deg,
