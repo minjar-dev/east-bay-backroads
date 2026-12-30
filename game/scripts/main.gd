@@ -129,6 +129,8 @@ func _add_environment() -> void:
 	sun.light_color = SUN_COLOR
 	sun.light_energy = 0.86
 	sun.shadow_enabled = true
+	# Avoid resubmitting the entire terrain for each shadow cascade.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.rotation_degrees = Vector3(-28, -45, 0)
 	add_child(sun)
 
