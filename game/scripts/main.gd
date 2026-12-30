@@ -14,29 +14,29 @@ func _ready() -> void:
 	_add_environment()
 
 func _build_ground() -> void:
-	var ground: StaticBody3D = StaticBody3D.new()
-	ground.name = "ground"
-	add_child(ground)
+	# Terrain mesh built from SRTM DEM (tools/build_terrain.py). Replaces the
+	# flat ground plane so the road sits on real hills.
+	var terrain_scene: PackedScene = load("res://assets/m1_terrain.gltf")
+	if terrain_scene == null:
+		push_warning("Could not load res://assets/m1_terrain.gltf; "
+					 "run tools/build_terrain.py first")
+		return
+	var terrain_instance: Node3D = terrain_scene.instantiate()
+	terrain_instance.name = "terrain"
+	add_child(terrain_instance)
 
-	var collision: CollisionShape3D = CollisionShape3D.new()
-	collision.name = "collision"
-	var shape: BoxShape3D = BoxShape3D.new()
-	shape.size = Vector3(ground_size, 1.0, ground_size)
-	collision.shape = shape
-	ground.add_child(collision)
+	# Terrain material: dry grass with slope-based rock tint.
+	var terrain_shader: ShaderMaterial = ShaderMaterial.new()
+	terrain_shader.shader = load("res://assets/terrain.gdshader")
+	terrain_shader.set_shader_parameter("grass_color", GRASS_COLOR)
+	terrain_shader.set_shader_parameter("rock_color", Color(0.357, 0.290, 0.212))  # #5B4A36
 
-	var mesh: MeshInstance3D = MeshInstance3D.new()
-	mesh.name = "mesh"
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(ground_size, ground_size)
-	mesh.mesh = plane
+	_apply_material_to_meshes(terrain_instance, terrain_shader)
 
-	# Dry-grass material (#EBA347).
-	var grass_mat: StandardMaterial3D = StandardMaterial3D.new()
-	grass_mat.albedo = GRASS_COLOR
-	mesh.material_override = grass_mat
-
-	ground.add_child(mesh)
+	# Raise the road ribbon slightly above the terrain to avoid z-fighting.
+	var road: Node3D = get_node_or_null("road")
+	if road != null:
+		road.translate(Vector3(0.0, 0.15, 0.0))
 
 func _load_road() -> void:
 	var road_scene: PackedScene = load("res://assets/m1_road.gltf")
@@ -50,7 +50,7 @@ func _load_road() -> void:
 	# Asphalt shader with procedural edge lines + center dashes from UVs.
 	var road_shader: ShaderMaterial = ShaderMaterial.new()
 	road_shader.shader = load("res://assets/road_asphalt.gdshader")
-	road_shader.set_parameter("base_color", ROAD_COLOR)
+	road_shader.set_shader_parameter("base_color", ROAD_COLOR)
 
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
@@ -76,7 +76,7 @@ func _spawn_car() -> void:
 
 	# Visible car color (contrasting, not default gray).
 	var car_mat: StandardMaterial3D = StandardMaterial3D.new()
-	car_mat.albedo = Color(0.878, 0.251, 0.125)  # #E04020
+	car_mat.albedo_color = Color(0.878, 0.251, 0.125)  # #E04020
 	car_mesh.material_override = car_mat
 
 	car.add_child(car_mesh)
@@ -101,19 +101,19 @@ func _add_environment() -> void:
 	add_child(env)
 
 	var environment: Environment = Environment.new()
-	environment.background_mode = Environment.BG_MODE_SKY
+	environment.background_mode = Environment.BG_SKY
 
-	var sky: ProceduralSky = ProceduralSky.new()
-	sky.sun_color = SUN_COLOR
-	sky.sky_alteration = 0.6
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
 	environment.sky = sky
 
 	# Warm linear fog matched to ~7 km road length.
-	environment.fog_mode = Environment.FOG_LINEAR
-	environment.fog_color = Color(0.95, 0.85, 0.70)
-	environment.fog_begin = 200.0
-	environment.fog_end = 6000.0
-	environment.fog_amount = 1.0
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Color(0.95, 0.85, 0.70)
+	environment.fog_depth_begin = 200.0
+	environment.fog_depth_end = 6000.0
+	environment.fog_density = 1.0
 
 	environment.ambient_light_color = Color(0.4, 0.35, 0.30)
 	environment.ambient_light_energy = 0.6
@@ -123,10 +123,8 @@ func _add_environment() -> void:
 	# Directional sun light.
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.name = "sun"
-	sun.color = SUN_COLOR
-	sun.energy = 1.2
-	sun.enabled = true
+	sun.light_color = SUN_COLOR
+	sun.light_energy = 1.2
 	sun.shadow_enabled = true
-	sun.transform = Transform3D(Basis(Vector3(1, 0, 0), deg_to_rad(30)), Vector3(0, 0, 0))
-		.rotated(Vector3(0, 1, 0), deg_to_rad(-45))
+	sun.rotation_degrees = Vector3(30, -45, 0)
 	add_child(sun)

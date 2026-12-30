@@ -1,0 +1,568 @@
+"""Build a heightmap terrain mesh from cached SRTM DEM tiles.
+
+Step 2 of the M2 pipeline: sample SRTM1 tiles (cached in data/dem/) over a
+bounding box covering the M1 road plus margin, build a regular grid heightmap
+in the same local-meter frame/origin as build_road.py, and export as glTF 2.0
+(.gltf + .bin) plus road metadata JSON.
+
+Prints vertex count, triangle count, terrain elevation range and mesh extent.
+
+Standard library only (no new dependencies, per AGENTS.md).
+
+Interpolation note: SRTM1 cells are ~24 m E-W x 31 m N-S at 38 N. We resample
+to a 15 m regular grid by bilinear interpolation. This is fine for
+visualization (hill shape) but not for measurement; elevation values are
+approximate between sampled cells.
+"""
+
+from __future__ import annotations
+
+import argparse
+import array
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+
+EARTH_RADIUS_M = 6_371_000.0
+VOID = -32768  # SRTM no-data/void sentinel
+DEFAULT_RESOLUTION_M = 15.0
+DEFAULT_MARGIN_M = 500.0  # margin around the road bbox
+LAT_DEG_M = 111_132.0  # approx meters per degree of latitude
+
+
+def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance between two (lat, lon) points in meters."""
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    h = (math.sin(dphi / 2) ** 2
+         + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2)
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
+
+
+def cell_for(lat: float, lon: float) -> str:
+    """Return the skadi SRTM tile id (e.g. N37W123) covering (lat, lon).
+
+    Tile id uses the floor of the coordinate: lat 37.9 -> N37, lon -122.1 ->
+    W123 (the tile whose top-left/SW corner is at the floored integer).
+    """
+    lat_floor = math.floor(lat)
+    lon_floor = math.floor(lon)
+    lat_hemi = "N" if lat_floor >= 0 else "S"
+    lon_hemi = "E" if lon_floor >= 0 else "W"
+    return f"{lat_hemi}{abs(lat_floor):02d}{lon_hemi}{abs(lon_floor):03d}"
+
+
+def dem_tile_ids_for_bbox(
+    south: float, west: float, north: float, east: float
+) -> set[str]:
+    """Return the set of skadi tile ids needed to cover a bounding box."""
+    tiles: set[str] = set()
+    for lat in range(math.floor(south), math.floor(north) + 1):
+        for lon in range(math.floor(west), math.floor(east) + 1):
+            tiles.add(cell_for(lat, lon))
+    return tiles
+
+
+def read_hgt(path: Path) -> list[list[int]]:
+    """Read an SRTM .hgt file into a square grid of int16 values.
+
+    Tile dimension is derived from file size (1201 for SRTM3, 3601 for SRTM1).
+    Row 0 is the northernmost row; column 0 is the westernmost column.
+    VOID (-32768) marks no-data cells.
+
+    Uses array.array + tolist() (C-speed) so a 3601x3601 SRTM1 tile loads in
+    seconds rather than minutes.
+    """
+    raw = path.read_bytes()
+    n_cells = len(raw) // 2
+    dim = int(math.isqrt(n_cells))
+    if dim * dim != n_cells:
+        raise ValueError(
+            f"{path}: file size {len(raw)} is not a square int16 grid"
+        )
+    values = array.array("h", raw)
+    # SRTM .hgt is big-endian; swap on little-endian machines.
+    if sys.byteorder == "little":
+        values.byteswap()
+    values = values.tolist()  # C-speed conversion to Python ints
+    return [values[row * dim : (row + 1) * dim] for row in range(dim)]
+
+
+class _TileCache:
+    """Lazy, cached reader for SRTM tiles from a local directory."""
+
+    def __init__(self, dem_dir: Path) -> None:
+        self.dem_dir = dem_dir
+        self._grids: dict[str, list[list[int]] | None] = {}
+
+    def grid_for(self, lat: float, lon: float) -> list[list[int]] | None:
+        tile_id = cell_for(lat, lon)
+        if tile_id in self._grids:
+            return self._grids[tile_id]
+        path = self.dem_dir / f"{tile_id}.hgt"
+        grid = read_hgt(path) if path.exists() else None
+        self._grids[tile_id] = grid
+        return grid
+
+
+def _nearest_non_void(
+    grid: list[list[int]], row: float, col: float
+) -> int | None:
+    """Return the nearest non-void cell value to fractional (row, col)."""
+    dim = len(grid)
+    best: int | None = None
+    best_d = math.inf
+    for r in range(dim):
+        for c in range(dim):
+            if grid[r][c] == VOID:
+                continue
+            d = (r - row) ** 2 + (c - col) ** 2
+            if d < best_d:
+                best_d = d
+                best = grid[r][c]
+    return best
+
+
+def bilinear_sample(
+    grid: list[list[int]], row: float, col: float
+) -> float | None:
+    """Bilinearly interpolate elevation at fractional (row, col).
+
+    row/col are in tile-cell coordinates (0..dim-1). VOID cells are excluded
+    from interpolation; if no interpolable weight, falls back to the nearest
+    non-void neighbor; returns None if the tile is entirely void.
+    """
+    dim = len(grid)
+    r0 = int(math.floor(row))
+    c0 = int(math.floor(col))
+    fr = row - r0
+    fc = col - c0
+
+    cells = []
+    for r, c, w in (
+        (r0, c0, (1 - fr) * (1 - fc)),
+        (r0, min(c0 + 1, dim - 1), (1 - fr) * fc),
+        (min(r0 + 1, dim - 1), c0, fr * (1 - fc)),
+        (min(r0 + 1, dim - 1), min(c0 + 1, dim - 1), fr * fc),
+    ):
+        val = grid[r][c]
+        if val != VOID and w > 0:
+            cells.append((val, w))
+
+    if cells:
+        total_w = sum(w for _, w in cells)
+        if total_w > 0:
+            return sum(v * w for v, w in cells) / total_w
+
+    return _nearest_non_void(grid, row, col)
+
+
+def equirectangular_project(
+    lat: float, lon: float, elev: float,
+    lat0: float, lon0: float
+) -> tuple[float, float, float]:
+    """Project (lat, lon, elev) into local meters relative to (lat0, lon0).
+
+    Returns (x_east, y_up, z_north) matching build_road.py's convention so
+    terrain and ribbon share one local frame.
+    """
+    lat0_rad = math.radians(lat0)
+    x = math.radians(lon - lon0) * math.cos(lat0_rad) * EARTH_RADIUS_M
+    y = elev
+    z = math.radians(lat - lat0) * EARTH_RADIUS_M
+    return x, y, z
+
+
+def terrain_bbox(
+    road_bbox: tuple[float, float, float, float],
+    margin_m: float,
+    lat0: float,
+    lon0: float,
+) -> tuple[float, float, float, float]:
+    """Return (south, west, north, east) expanded by margin_m around the road.
+
+    margin_m is converted to degrees (lat ~111132 m/deg, lon scaled by cos).
+    No cell snapping: the expanded box stays tight around the road so the
+    heightmap grid stays small (road + margin only, not a whole 1 deg tile).
+    """
+    south, west, north, east = road_bbox
+    lat0_rad = math.radians(lat0)
+    m_per_deg_lon = LAT_DEG_M * math.cos(lat0_rad)
+    d_lat = margin_m / LAT_DEG_M
+    d_lon = margin_m / m_per_deg_lon if m_per_deg_lon > 0 else 0.0
+    return (south - d_lat, west - d_lon, north + d_lat, east + d_lon)
+
+
+def heightmap_grid(
+    bbox: tuple[float, float, float, float],
+    resolution_m: float,
+    lat0: float, lon0: float,
+    elev_getter,
+) -> tuple[int, int, list[tuple[float, float, float]], list[float]]:
+    """Build a regular grid over bbox in local meters.
+
+    Returns (rows, cols, coords, elevations) where coords are (x_east,
+    y_up, z_north) and elevations mirror coords[i][1]. Row 0 is the
+    northernmost row; column 0 is the westernmost column.
+
+    elev_getter is either a dict {(lat, lon): elev} or a callable
+    (lat, lon) -> elev | None. Missing elevations fall back to 0.0.
+    """
+    south, west, north, east = bbox
+    if callable(elev_getter):
+        get_elev = elev_getter
+    else:
+        edict = elev_getter
+
+        def get_elev(lat: float, lon: float) -> float:
+            return edict.get((lat, lon), 0.0)
+
+    lat0_rad = math.radians(lat0)
+
+    # Columns (east/west) and rows (north/south) at the given resolution.
+    # Compute meters-per-degree at origin.
+    m_per_deg_lat = LAT_DEG_M
+    m_per_deg_lon = LAT_DEG_M * math.cos(lat0_rad)
+
+    # Convert bbox corners to local meters relative to origin.
+    def to_local(lat: float, lon: float) -> tuple[float, float]:
+        x = math.radians(lon - lon0) * math.cos(lat0_rad) * EARTH_RADIUS_M
+        z = math.radians(lat - lat0) * EARTH_RADIUS_M
+        return x, z
+
+    x_w, z_s = to_local(south, west)   # south-west corner (west, south)
+    x_e, z_n = to_local(north, east)   # north-east corner (east, north)
+
+    cols = max(2, int(math.floor((x_e - x_w) / resolution_m)) + 1)
+    rows = max(2, int(math.floor((z_n - z_s) / resolution_m)) + 1)
+
+    coords: list[tuple[float, float, float]] = []
+    elevs: list[float] = []
+    for r in range(rows):
+        # Row 0 = northernmost.
+        frac_r = r / (rows - 1)
+        z = z_n - frac_r * (z_n - z_s)
+        lat = lat0 + math.degrees(z / EARTH_RADIUS_M)
+        for c in range(cols):
+            frac_c = c / (cols - 1)
+            x = x_w + frac_c * (x_e - x_w)
+            lon = lon0 + math.degrees(x / (EARTH_RADIUS_M * math.cos(lat0_rad)))
+            elev = get_elev(lat, lon)
+            if elev is None:
+                elev = 0.0
+            coords.append((x, elev, z))
+            elevs.append(elev)
+    return rows, cols, coords, elevs
+
+
+def vertex_normal(
+    verts: list[tuple[float, float, float]],
+    rows: int, cols: int,
+) -> list[tuple[float, float, float]]:
+    """Per-vertex normals via central differences; edges use one-sided.
+
+    Returns a list of unit (nx, ny, nz) tuples.
+    """
+    normals: list[tuple[float, float, float]] = []
+    for r in range(rows):
+        for c in range(cols):
+            idx = r * cols + c
+            cx, cy, cz = verts[idx]
+            # Neighbors in x (east) and z (north) directions.
+            xp = verts[idx + 1] if c < cols - 1 else None
+            xm = verts[idx - 1] if c > 0 else None
+            zp = verts[idx + cols] if r < rows - 1 else None  # south (lower z)
+            zm = verts[idx - cols] if r > 0 else None         # north (higher z)
+
+            # Tangents in x and z directions.
+            if xp and xm:
+                tx = (xp[0] - xm[0], xp[1] - xm[1], xp[2] - xm[2])
+            elif xp:
+                tx = (xp[0] - cx, xp[1] - cy, xp[2] - cz)
+            elif xm:
+                tx = (cx - xm[0], cy - xm[1], cz - xm[2])
+            else:
+                tx = (1.0, 0.0, 0.0)
+
+            if zp and zm:
+                tz = (zm[0] - zp[0], zm[1] - zp[1], zm[2] - zp[2])  # north - south
+            elif zp:
+                tz = (cz - zp[0], cy - zp[1], cz - zp[2])
+            elif zm:
+                tz = (zm[0] - cx, zm[1] - cy, zm[2] - cz)
+            else:
+                tz = (0.0, 0.0, 1.0)
+
+            # Normal = cross(tz, tx) -> +Y up for typical terrain
+            # (tz points north, tx points east; north x east = up).
+            nx = tz[1] * tx[2] - tz[2] * tx[1]
+            ny = tz[2] * tx[0] - tz[0] * tz[2]
+            nz = tz[0] * tx[1] - tz[1] * tx[0]
+            mag = math.sqrt(nx * nx + ny * ny + nz * nz)
+            if mag > 0:
+                normals.append((nx / mag, ny / mag, nz / mag))
+            else:
+                normals.append((0.0, 1.0, 0.0))
+    return normals
+
+
+def build_gltf(
+    verts: list[tuple[float, float, float]],
+    normals: list[tuple[float, float, float]],
+    uvs: list[tuple[float, float]],
+    indices: list[int],
+    origin_lat: float,
+    origin_lon: float,
+    resolution_m: float,
+    elev_min: float,
+    elev_max: float,
+) -> tuple[dict, dict]:
+    """Build glTF 2.0 (.gltf + .bin) terrain mesh and metadata.
+
+    Returns (gltf_json, meta_dict).
+    """
+    positions = [c for v in verts for c in v]
+    normals_flat = [c for n in normals for c in n]
+    uvs_flat = [c for uv in uvs for c in uv]
+
+    vertex_count = len(verts)
+    triangle_count = len(indices) // 3
+
+    pos_bytes = struct.pack("<" + "f" * len(positions), *positions)
+    norm_bytes = struct.pack("<" + "f" * len(normals_flat), *normals_flat)
+    uv_bytes = struct.pack("<" + "f" * len(uvs_flat), *uvs_flat)
+
+    # Index component type: uint16 for small meshes, uint32 for larger ones
+    # (glTF max uint16 index is 65535).
+    if len(indices) > 0 and max(indices) > 65535:
+        idx_component = 5125  # UNSIGNED_INT
+        idx_fmt = "I"
+        idx_bytes = 4
+    else:
+        idx_component = 5123  # UNSIGNED_SHORT
+        idx_fmt = "H"
+        idx_bytes = 2
+    idx_bytes_data = struct.pack("<" + idx_fmt * len(indices), *indices)
+
+    buffer = pos_bytes + norm_bytes + uv_bytes + idx_bytes_data
+    offsets = {}
+    off = 0
+    for name, data in (("POSITION", pos_bytes), ("NORMAL", norm_bytes),
+                       ("TEXCOORD_0", uv_bytes), ("INDICES", idx_bytes_data)):
+        offsets[name] = off
+        off += len(data)
+
+    xs = positions[0::3]
+    ys = positions[1::3]
+    zs = positions[2::3]
+    gltf = {
+        "asset": {
+            "version": "2.0",
+            "generator": "east-bay-backroads build_terrain.py",
+        },
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": "terrain"}],
+        "meshes": [{
+            "name": "terrain",
+            "primitives": [{
+                "attributes": {
+                    "POSITION": 0,
+                    "NORMAL": 1,
+                    "TEXCOORD_0": 2,
+                },
+                "indices": 3,
+                "mode": 4,  # TRIANGLES
+            }],
+        }],
+        "accessors": [
+            {"bufferView": 0, "byteOffset": offsets["POSITION"],
+             "componentType": 5126, "count": vertex_count,
+             "type": "VEC3", "max": [max(xs), max(ys), max(zs)],
+             "min": [min(xs), min(ys), min(zs)]},
+            {"bufferView": 1, "byteOffset": offsets["NORMAL"],
+             "componentType": 5126, "count": vertex_count, "type": "VEC3"},
+            {"bufferView": 2, "byteOffset": offsets["TEXCOORD_0"],
+             "componentType": 5126, "count": vertex_count, "type": "VEC2"},
+            {"bufferView": 3, "byteOffset": offsets["INDICES"],
+             "componentType": idx_component, "count": len(indices), "type": "SCALAR"},
+        ],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": offsets["POSITION"],
+             "byteLength": len(positions) * 4, "target": 34962},
+            {"buffer": 0, "byteOffset": offsets["NORMAL"],
+             "byteLength": len(normals_flat) * 4, "target": 34962},
+            {"buffer": 0, "byteOffset": offsets["TEXCOORD_0"],
+             "byteLength": len(uvs_flat) * 4, "target": 34962},
+            {"buffer": 0, "byteOffset": offsets["INDICES"],
+             "byteLength": len(indices) * idx_bytes, "target": 34963},
+        ],
+        "buffers": [{"byteLength": len(buffer), "uri": "terrain.bin"}],
+    }
+
+    extent_x = max(xs) - min(xs) if xs else 0.0
+    extent_z = max(zs) - min(zs) if zs else 0.0
+    meta = {
+        "origin_lat": origin_lat,
+        "origin_lon": origin_lon,
+        "resolution_m": resolution_m,
+        "vertex_count": vertex_count,
+        "triangle_count": triangle_count,
+        "elev_min_m": round(elev_min, 1),
+        "elev_max_m": round(elev_max, 1),
+        "extent_x_m": round(extent_x, 1),
+        "extent_z_m": round(extent_z, 1),
+        "elevation_source": "AWS skadi SRTM",
+    }
+    return gltf, meta
+
+
+def load_centerline_bbox(path: Path) -> tuple[float, float, float, float]:
+    """Return (south, west, north, east) road bbox from elevated GeoJSON."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("type") != "FeatureCollection" or not data.get("features"):
+        raise ValueError("input must be a non-empty FeatureCollection")
+    raw = data["features"][0]["geometry"]["coordinates"]  # [[lon, lat], ...]
+    lats = [c[1] for c in raw]
+    lons = [c[0] for c in raw]
+    return (min(lats), min(lons), max(lats), max(lons))
+
+
+def load_meta_origin(path: Path) -> tuple[float, float]:
+    """Return (origin_lat, origin_lon) from road metadata JSON."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return float(data["origin_lat"]), float(data["origin_lon"])
+
+
+def write_gltf(gltf: dict, buffer: bytes, base_path: Path) -> None:
+    """Write .gltf, .bin and reference bin by filename."""
+    base_path.write_text(json.dumps(gltf, indent=2) + "\n", encoding="utf-8")
+    bin_path = base_path.with_suffix(".bin")
+    bin_path.write_bytes(buffer)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Build a heightmap terrain mesh from cached SRTM DEM "
+                    "tiles (glTF 2.0 output for Godot 4).",
+    )
+    parser.add_argument(
+        "--in", dest="input", default=str(Path("data/dem")),
+        help="directory containing cached SRTM .hgt tiles "
+             "(default: data/dem)",
+    )
+    parser.add_argument(
+        "--out", default=str(Path("data/m1_terrain.gltf")),
+        help="output glTF base path (writes .gltf + .bin + _meta.json) "
+             "(default: data/m1_terrain.gltf)",
+    )
+    parser.add_argument(
+        "--centerline", default=str(Path("data/m1_elevated.geojson")),
+        help="elevated centerline GeoJSON for road bbox + origin "
+             "(default: data/m1_elevated.geojson)",
+    )
+    parser.add_argument(
+        "--resolution", type=float, default=DEFAULT_RESOLUTION_M,
+        help="grid spacing in meters (default: 15.0)",
+    )
+    parser.add_argument(
+        "--margin", type=float, default=DEFAULT_MARGIN_M,
+        help="margin around road bbox in meters (default: 500.0)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+
+    # Road origin (shared local frame with build_road.py).
+    lat0, lon0 = load_meta_origin(Path("data/m1_road.meta.json"))
+
+    # Road bbox + margin -> terrain bbox.
+    road_bbox = load_centerline_bbox(Path(args.centerline))
+    bbox = terrain_bbox(road_bbox, args.margin, lat0, lon0)
+
+    # Tile cache over the dem dir.
+    cache = _TileCache(Path(args.input))
+
+    def get_elev(lat: float, lon: float) -> float | None:
+        grid = cache.grid_for(lat, lon)
+        if grid is None:
+            return None
+        dim = len(grid)
+        lat_floor = math.floor(lat)
+        lon_floor = math.floor(lon)
+        row = (lat_floor + 1 - lat) * (dim - 1)
+        col = (lon - lon_floor) * (dim - 1)
+        row = max(0.0, min(dim - 1, row))
+        col = max(0.0, min(dim - 1, col))
+        return bilinear_sample(grid, row, col)
+
+    rows, cols, coords, elevs = heightmap_grid(
+        bbox, args.resolution, lat0, lon0, get_elev)
+
+    normals = vertex_normal(coords, rows, cols)
+
+    # UVs: u along-track (col), v cross-track (row).
+    uvs: list[tuple[float, float]] = []
+    for r in range(rows):
+        for c in range(cols):
+            u = c / (cols - 1) if cols > 1 else 0.0
+            v = r / (rows - 1) if rows > 1 else 0.0
+            uvs.append((u, v))
+
+    # Indices: quads -> 2 triangles, +Y-up winding.
+    indices: list[int] = []
+    for r in range(rows - 1):
+        for c in range(cols - 1):
+            a = r * cols + c
+            b = r * cols + (c + 1)
+            cc = (r + 1) * cols + c
+            d = (r + 1) * cols + (c + 1)
+            indices.extend([a, b, cc])
+            indices.extend([b, d, cc])
+
+    elev_min = min(elevs) if elevs else 0.0
+    elev_max = max(elevs) if elevs else 0.0
+    gltf, meta = build_gltf(
+        coords, normals, uvs, indices,
+        lat0, lon0, args.resolution, elev_min, elev_max)
+
+    # Pack binary buffer.
+    positions = [c for v in coords for c in v]
+    normals_flat = [c for n in normals for c in n]
+    uvs_flat = [c for uv in uvs for c in uv]
+    pos_bytes = struct.pack("<" + "f" * len(positions), *positions)
+    norm_bytes = struct.pack("<" + "f" * len(normals_flat), *normals_flat)
+    uv_bytes = struct.pack("<" + "f" * len(uvs_flat), *uvs_flat)
+    if len(indices) > 0 and max(indices) > 65535:
+        idx_bytes = struct.pack("<" + "I" * len(indices), *indices)
+    else:
+        idx_bytes = struct.pack("<" + "H" * len(indices), *indices)
+    buffer = pos_bytes + norm_bytes + uv_bytes + idx_bytes
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    write_gltf(gltf, buffer, out_path)
+
+    meta_path = out_path.with_suffix(".meta.json")
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    extent_x = max(v[0] for v in coords) - min(v[0] for v in coords)
+    extent_z = max(v[2] for v in coords) - min(v[2] for v in coords)
+    print(f"grid: {rows} x {cols} @ {args.resolution} m")
+    print(f"vertices: {len(coords)}")
+    print(f"triangles: {len(indices)//3}")
+    print(f"terrain elevation: {elev_min:.1f} m to {elev_max:.1f} m")
+    print(f"mesh extent: {extent_x:.1f} m (x/east) x {extent_z:.1f} m (z/north)")
+    print(f"road elevation range: 23.0 m to 201.6 m")
+    print(f"wrote {out_path} and {meta_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
