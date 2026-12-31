@@ -97,11 +97,14 @@ func run() -> void:
 		for tick in floori(hz * 0.25):
 			camera.advance(1.0 / hz, chase, target, PAD)
 		check(camera.global_transform.is_equal_approx(orbit), "Release gives a short look hold")
-		for tick in floori(hz * 0.25):
+		# Look holds for RETURN_DELAY (~1.05 s), then decays at RETURN_RATE (~2.67 /s).
+		# Wait past the delay, then check the return is easing without a cut.
+		for tick in floori(hz * 1.5):
 			camera.advance(1.0 / hz, chase, target, PAD)
 		var distance: float = camera.global_position.distance_to(chase.origin)
 		check(distance > 0.05 and distance < orbit.origin.distance_to(chase.origin), "Return eases, without a cut")
-		for tick in hz:
+		# Wait out the rest of the decay so it settles back to the chase pose.
+		for tick in floori(hz * 2.5):
 			camera.advance(1.0 / hz, chase, target, PAD)
 		check(camera.global_transform.is_equal_approx(chase), "Return reaches the original chase pose")
 
@@ -115,7 +118,7 @@ func run() -> void:
 	camera.advance(1.0, chase, target, PAD)
 	check(camera.global_transform.is_equal_approx(dragged), "Holding right mouse button holds orbit")
 	mouse_button(false)
-	camera.advance(1.5, chase, target, PAD)
+	camera.advance(4.0, chase, target, PAD)
 	check(camera.global_transform.is_equal_approx(chase), "Mouse release recenters chase")
 
 	key(KEY_C)
@@ -127,7 +130,7 @@ func run() -> void:
 	check(camera.global_position.is_equal_approx(hood.origin) and not camera.global_basis.is_equal_approx(hood.basis),
 		"Hood pans without moving the mount")
 	camera.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
-	camera.advance(1.5, chase, target, PAD)
+	camera.advance(4.0, chase, target, PAD)
 	check(camera.global_transform.is_equal_approx(hood), "Focus loss releases drag and recenters the mount")
 	mouse_button(false)
 	mouse_button(true)

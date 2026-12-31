@@ -7,7 +7,7 @@ choice based on the burnout character in the car specs.
 
 | Archetype | Mass (kg) | Rated power (kW) | Smoke yield |
 | --- | ---: | ---: | ---: |
-| [Current coupe](handling-spec.md) | 1325 | 268 | 0.52 |
+| [Current coupe](handling-spec.md) | 1325 | 268 | 0.13 |
 | [Light roadster](cars/light-roadster.md) | 1000 | 86 | 0.84 |
 | [Rally sedan](cars/rally-sedan.md) | 1500 | 209 | 0.76 |
 | [GT coupe](cars/gt-coupe.md) | 1575 | 206 | 0.76 |
@@ -56,11 +56,10 @@ opacity-weighted billboard area integrated over time.
 | Smoke profile | Puffs emitted | Width at birth (m) | Coverage (m²·s) | Peak live puffs |
 | --- | ---: | ---: | ---: | ---: |
 | Light roadster | 28 | 0.333 | 3.391 | 12 |
-| Current coupe | 34 | 0.373 | 5.933 | 16 |
+| Current coupe | 10 | 0.187 | 0.102 | 4 |
 | Supercharged muscle | 102 | 0.650 | 92.219 | 46 |
 
-The muscle profile emitted 3.64× as many puffs, with 1.95× the birth width
-and 27.2× the integrated coverage of the roadster. Independently raising
+The coupe now emits roughly a quarter of its prior output (~10 vs 34 puffs), while the roadster and muscle profiles are unchanged. The muscle profile still emits 3.64× as many puffs as the roadster, with 27.2× the integrated coverage. Independently raising
 mass, rated power, tread speed, or slip work increased count and birth width
 in all four checks. Gravel, air and unloaded fixtures emitted zero puffs.
 
