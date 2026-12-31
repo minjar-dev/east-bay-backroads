@@ -96,8 +96,8 @@ func launch(label: String, trigger: float, front_share := .40) -> Dictionary:
 	var emissions := effects.emissions
 	if label == "100% RWD":
 		print("RWD front/rear emissions: ", emissions.x + emissions.y, "/", emissions.z + emissions.w)
-		check(emissions.z > 10 and emissions.w > 10 and emissions.z + emissions.w > 10 * (emissions.x + emissions.y),
-				"Standing burnout smoke is rear dominant")
+		check(emissions.x == 0 and emissions.y == 0 and emissions.z >= 2 and emissions.w >= 2,
+				"Standing RWD burnout emits repeatedly from both rear tires with zero front puffs")
 	if label == "35% trigger":
 		check(emissions == Vector4i.ZERO, "Gentle acceleration does not produce smoke")
 	effects.free()
