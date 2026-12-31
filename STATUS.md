@@ -130,6 +130,10 @@ Frame pacing over the full drive still needs a check.
 
 On `style/ambience`, MultiMesh grass tufts now line the road corridor (golden California Gold palette, vertex wind sway, alpha fade from 150 m to 0 by 230 m). Files: `game/scripts/grass.gd`, `game/assets/grass.gdshader`, `game/scenes/main.tscn`, plus one forwarding line in `game/scripts/main.gd`. Chase-cam CA Gold screenshot saved to `docs/art/shots/carquinez/ambience-gold.png`. Quiet T500 at 1280×720, VSync off, 45 warmup and 600 timed frames: median 6.08 ms, P95 8.22 ms against the 16.67 ms budget. All 122 Python tests pass; three-exit files untouched. Branch not merged (James/CC control merges to main).
 
+### Docs / car-specs-fix — five car archetype spec sheets matched to refsheets
+
+On `docs/car-specs-fix`, redid four sheets to match their refsheet inspirations and added one new sheet, all in `docs/cars/` following the `docs/cars/light-roadster.md` template (sourced real stats, handling-spec translation, burnout/launch character, interior/FP notes, cited sources): `gt-coupe.md` (Skyline GT-R R33/R34-like, AWD twin-turbo I6), `sport-sedan.md` (modern M3-like, RWD twin-turbo I6), `supercharged-muscle.md` (classic blown GT500-like 428 ci V8), `classic-pony.md` (1969 Mustang fastback-like 302 V8), `luxury-muscle.md` (AMG-like ~6.2 L V8 RWD luxury sedan). One commit per car. Branch not merged (James/CC control merges to main).
+
 ### Open checks
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
