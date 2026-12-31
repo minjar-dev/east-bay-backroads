@@ -13,6 +13,7 @@ var traction_hud := preload("res://scripts/traction_hud.gd").new()
 
 func _ready() -> void:
 	top_level = true
+	camera.transform = global_transform.affine_inverse() * _chase_pose()
 	add_child(camera)
 	camera.current = true
 	camera.fov = 60
@@ -41,11 +42,7 @@ func _physics_process(delta: float) -> void:
 	update_feedback(delta, speed)
 
 func update_feedback(delta: float, speed: float) -> void:
-	var forward := -car.global_basis.z
-	forward.y = 0
-	if forward.length_squared() > 0.001:
-		camera.global_position = car.global_position - forward.normalized() * 5.5 + Vector3.UP * 1.8
-		camera.look_at(car.global_position + Vector3.UP * 0.35)
+	camera.global_transform = _chase_pose()
 	effects.step(delta, speed, car.wheels)
 	feedback.step(car.wheels, delta)
 	if "--no-tire-audio" not in OS.get_cmdline_user_args():
@@ -60,6 +57,16 @@ func update_feedback(delta: float, speed: float) -> void:
 	elif car.controls.pad >= 0 and rumble_strength > 0:
 		Input.start_joy_vibration(car.controls.pad, feedback.low_motor * rumble_strength,
 				feedback.high_motor * rumble_strength, .06)
+
+func _chase_pose() -> Transform3D:
+	var rear := car.global_basis.z
+	rear.y = 0
+	if rear.length_squared() <= 0.001:
+		if camera.is_inside_tree():
+			return camera.global_transform
+		rear = car.global_basis.x.cross(Vector3.UP)
+	var eye := car.global_position + rear.normalized() * 5.5 + Vector3.UP * 1.8
+	return Transform3D(Basis.IDENTITY, eye).looking_at(car.global_position + Vector3.UP * 0.35)
 
 func _process(_delta: float) -> void:
 	panel.text = "M · auto/manual    Q/E · shift\n"

@@ -42,12 +42,6 @@ func _initialize() -> void:
 # Add -- --drive with generated assets present to cross a real shoulder.
 func _drive() -> void:
 	var car := preload("res://scripts/car.gd").new()
-	var pivot := Node3D.new()
-	pivot.name = "camera_pivot"
-	var cam := Camera3D.new()
-	cam.name = "chase_camera"
-	pivot.add_child(cam)
-	car.add_child(pivot)
 	root.add_child(car)
 	if car.heights.is_empty() or car.centerline.size() < 2:
 		push_error("Generate the road and carved terrain before --drive.")

@@ -81,28 +81,14 @@ func _apply_material_to_meshes(node: Node, material: Material) -> void:
 		_apply_material_to_meshes(child, material)
 
 func _spawn_car() -> void:
-	var car: CharacterBody3D = CharacterBody3D.new()
+	var car := ArcadeCar.new()
 	car.name = "car"
-
-	var car_script: Script = load("res://scripts/car.gd")
-	car.set_script(car_script)
 
 	var car_mesh := preload("res://scripts/coupe.gd").new()
 	car_mesh.last_light = last_light
 	car_mesh.name = "car_mesh"
 	car_mesh.rotation.y = PI  # Model nose +Z, controller forward -Z.
 	car.add_child(car_mesh)
-
-	var pivot: Node3D = Node3D.new()
-	pivot.name = "camera_pivot"
-	car.add_child(pivot)
-
-	var cam: Camera3D = Camera3D.new()
-	cam.name = "chase_camera"
-	var cam_t: Transform3D = cam.transform
-	cam_t.origin = Vector3(0.0, 4.0, -7.0)
-	cam.transform = cam_t
-	pivot.add_child(cam)
 
 	add_child(car)
 
