@@ -53,7 +53,9 @@ func run() -> void:
 	# Gravel raises dust puffs but no tread marks.
 	rear.tire.surface = "gravel"
 	fx.step(DT, 20, tires)
-	check(fx.puff_count > 0 and fx.mark_count == 0, "gravel raises dust without tread marks")
+	check(fx.puff_count > 0 and fx.smoke.puffs[0].gravel_dust and fx.mark_count == 0,
+			"gravel raises dust without tread marks")
+	rear.tire.surface = "paint"
 	fx.step(DT, 25, tires)
 	check(camera.fov > 60 and camera.fov < 66 and fx.lines.visible, "speed effect eases in")
 	rear.point.z -= .5
@@ -127,27 +129,29 @@ func run() -> void:
 		feedback.step(tires, DT)
 	check(fx.puff_count == 0 and fx.mark_count == 1 and feedback.squeal < .05,
 			"Hook-up stops burnout cues and leaves the track")
+	rear.drive_direction = 1
 	var previous_sample := Vector4.ZERO
 	for ratio in [.50, 4.0]:
 		fx.clear()
 		feedback = preload("res://scripts/traction_feedback.gd").new()
-		front.tire.ratio = ratio
-		front.tire.omega = (1.0 + ratio * 1.5) / Chassis.Coupe.R
+		rear.tire.ratio = ratio
+		rear.tire.omega = (1.0 + ratio * 1.5) / Chassis.Coupe.R
 		fx.step(DT, 1, tires)
-		var size := fx.puffs[(fx.next_puff + fx.PUFFS - 1) % fx.PUFFS].pixel_size
-		var alpha := fx.puffs[(fx.next_puff + fx.PUFFS - 1) % fx.PUFFS].modulate.a
-		front.point.z -= .4
+		var puff := fx.smoke.puffs[(fx.smoke.next_puff + fx.smoke.PUFFS - 1) % fx.smoke.PUFFS]
+		var size := puff.width
+		var alpha := puff.opacity
+		rear.point.z -= .4
 		for tick in 30:
 			fx.step(DT, 1, tires)
 			feedback.step(tires, DT)
 		var sample := Vector4(size, alpha, fx.mark_alpha[0], feedback.squeal)
 		if ratio < 1:
 			previous_sample = sample
-			check(fx.emissions.x == 1, "Light slip emits isolated wisps")
+			check(fx.emissions.z == 1, "Light slip emits isolated wisps")
 		else:
 			check(sample.x > previous_sample.x * 2 and sample.y > previous_sample.y * 2
 					and sample.z > previous_sample.z * 2 and sample.w > previous_sample.w
-					and fx.emissions.x >= 5,
-					"Burnout grows particle size, opacity, frequency, mark opacity and screech")
+					and fx.emissions.z >= 5,
+					"Burnout grows puff size, opacity, frequency, mark opacity and screech")
 	print("Drift FX failures: ", failures)
 	quit(int(failures != 0))

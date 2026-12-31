@@ -29,7 +29,7 @@ func _initialize() -> void:
 	check(combined.is_equal_approx(-Tire.demand(-.12,-8)), "symmetry")
 	var tire := Tire.new()
 	check(is_equal_approx(tire.capacity(3000, "asphalt"), 3300.0), "dry grip")
-	check(is_equal_approx(tire.capacity(6000,"gravel")/3300, .83*pow(2,.92)), "load sensitivity")
+	check(is_equal_approx(tire.capacity(6000,"gravel")/3300, .75*pow(2,.92)), "load sensitivity")
 	tire.omega = 20 / .315
 	tire.step(Vector2(20, 20*tan(deg_to_rad(8))), 3000, "asphalt", 0.05)
 	check(absf(tire.filtered.y + .632) < .01, "relaxation")

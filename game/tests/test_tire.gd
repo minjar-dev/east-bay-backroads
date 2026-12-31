@@ -7,11 +7,11 @@ func _initialize() -> void:
 
 func run() -> void:
 	var failures := 0
-	var grip := Tire.GRIP
+	var tire := Tire.new()
 	var rolling := Tire.EXTRA_ROLLING
 	# Gravel grip is 0.70-0.80x asphalt (tuned to 0.75).
-	var asphalt := Tire.capacity(3000.0, "asphalt")
-	var gravel := Tire.capacity(3000.0, "gravel")
+	var asphalt := tire.capacity(3000.0, "asphalt")
+	var gravel := tire.capacity(3000.0, "gravel")
 	var ratio := gravel / asphalt
 	print("Grip gravel/asphalt = %.3f (asphalt %.1f N, gravel %.1f N)" % [ratio, asphalt, gravel])
 	if ratio < 0.70 or ratio > 0.80:

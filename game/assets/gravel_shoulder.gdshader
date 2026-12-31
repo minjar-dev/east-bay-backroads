@@ -27,8 +27,8 @@ void fragment() {
 	vec3 gravel_color = last_light ? dusk_gravel.rgb : gold_gravel.rgb;
 	ALBEDO = gravel_color * tone;
 
-	# Soft inner blend at the asphalt edge plus a noisy, worn outer edge so the
-	# apron reads as gravel rather than a hard stripe.
+	// Soft inner blend at the asphalt edge plus a noisy, worn outer edge so the
+	// apron reads as gravel rather than a hard stripe.
 	float inner_blend = smoothstep(0.0, 0.10, UV.y);
 	float edge = UV.y + 0.10 * grain(vec2(ground.x * 0.5, ground.y * 0.5 + 100.0)) * detail;
 	float outer_blend = 1.0 - smoothstep(0.50, 1.0, edge);

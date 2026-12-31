@@ -1,11 +1,10 @@
 extends Node3D
 
 # Presentation only. World-space geometry stays put as the chase view moves.
+const CelSmoke := preload("res://scripts/cel_smoke.gd")
 const Chassis := preload("res://scripts/chassis.gd")
 const SmokeProfiles := preload("res://scripts/smoke_profiles.gd")
-const PUFFS := 64
 const MARKS := 160
-const LIFE := .55
 const ContactFX := preload("res://scripts/contact_fx.gd")
 
 class SpeedLines extends Node2D:
@@ -32,15 +31,12 @@ var intensity := 0.0
 var previous := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 var cooldown := [0.0, 0.0, 0.0, 0.0]
 var dust_cooldown := [0.0, 0.0, 0.0, 0.0]
-var puffs: Array[Sprite3D] = []
+var smoke: CelSmoke
 var smoke_scale := SmokeProfiles.scale_for(SmokeProfiles.DEFAULT)
-var puff_count := 0
+var puff_count: int:
+	get:
+		return smoke.live_count if smoke else 0
 var emissions := Vector4i.ZERO
-var next_puff := 0
-var ages := PackedFloat32Array()
-var puff_density := PackedFloat32Array()
-var speeds := PackedVector3Array()
-var puff_normals := PackedVector3Array()
 var marks := MultiMesh.new()
 var mark_count := 0
 var next_mark := 0
@@ -64,19 +60,8 @@ func configure_smoke(archetype: String, mass_kg := 0.0, rated_kw := 0.0) -> void
 	smoke_scale = SmokeProfiles.scale_for(archetype, mass_kg, rated_kw)
 
 func _build_trails() -> void:
-	ages.resize(PUFFS)
-	ages.fill(LIFE + 1)
-	speeds.resize(PUFFS)
-	puff_normals.resize(PUFFS)
-	puff_density.resize(PUFFS)
-	for i in PUFFS:
-		var puff := Sprite3D.new()
-		puff.texture = preload("res://assets/materials/drift-puff.svg")
-		puff.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		puff.hide()
-		add_child(puff)
-		puffs.append(puff)
+	smoke = CelSmoke.new()
+	add_child(smoke)
 
 	var brush := StandardMaterial3D.new()
 	brush.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -99,7 +84,8 @@ func _build_trails() -> void:
 	trails.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(trails)
 
-func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_share := .40) -> void:
+func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_share := .40,
+		car_basis := Basis.IDENTITY) -> void:
 	if not enabled:
 		return
 	var target := smoothstep(18.0, 25.0, forward)
@@ -114,11 +100,13 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 		lines.queue_redraw()
 	if wheels.is_empty():
 		return
-	if puffs.is_empty():
+	if marks.instance_count == 0:
 		_build_trails()
 	elapsed += dt
-	if puff_count or mark_count:
-		_age_trails(dt)
+	if puff_count:
+		smoke.advance(dt)
+	if mark_count:
+		_age_marks()
 	for i in wheels.size():
 		var w := wheels[i]
 		var lateral := 0.0
@@ -142,57 +130,46 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 				_mark(last, point, w.normal, mark_density)
 				previous[i] = point
 
+		if not w.contact or w.load_n <= 0:
+			cooldown[i] = 0.0
+			dust_cooldown[i] = 0.0
+			continue
+
+		var outward := car_basis.x.slide(w.normal).normalized() * (-1 if i % 2 == 0 else 1)
+		var rearward := car_basis.z.slide(w.normal).normalized()
+		var drift := rearward * (1.6 - .46 * forward)
+		if w.tire.surface == "gravel":
+			cooldown[i] = 0.0
+			if forward >= 5.0:
+				var angle := absf(w.tire.angle_deg)
+				var dust := smoothstep(4.0, 20.0, angle) * smoothstep(400.0, 4000.0, ContactFX.lateral_work(w))
+				if dust > 0:
+					dust_cooldown[i] -= dt
+					if dust_cooldown[i] <= 0:
+						smoke.emit(point, outward, w.normal, drift, dust * .5, smoke_scale, true)
+						emissions[i] += 1
+						dust_cooldown[i] = lerpf(.45, .10, dust)
+			continue
+		dust_cooldown[i] = 0.0
+
 		var tread_mps := w.tire.omega * Chassis.Tire.R
 		var slip_power := absf(w.tire.force.x * (tread_mps - w.velocity.x))
 		var powered_smoke := smoothstep(.20, .75, spin) * smoothstep(600.0, 12500.0, slip_power)
 		var tread_factor := lerpf(.65, 1.0, smoothstep(0.0, 24.0, absf(tread_mps)))
 		var smoke_density := maxf(lateral, powered_smoke) * tread_factor
-		if smoke_density > 0:
-			cooldown[i] -= dt
-			if cooldown[i] <= 0:
-				var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
-				_emit(point, outward, w.normal, forward, smoke_density)
-				emissions[i] += 1
-				var rate := minf(60.0, lerpf(3.3, 50.0, smoke_density) * smoke_scale)
-				cooldown[i] += 1.0 / rate
-		else:
+		var axle_rate := 1.0
+		if i < 2:
+			smoke_density = .8 * powered_smoke * tread_factor if front_share > 0 and front_share < 1 else 0.0
+			axle_rate = .65
+		if smoke_density <= 0:
 			cooldown[i] = 0.0
-		# Gravel dust: light puffs, no tread marks, separate from asphalt smoke.
-		if w.tire.surface == "gravel" and w.contact and w.load_n > 0 and forward >= 5.0:
-			var angle := absf(w.tire.angle_deg)
-			var dust := smoothstep(4.0, 20.0, angle) * smoothstep(400.0, 4000.0, ContactFX.lateral_work(w))
-			if dust > 0:
-				dust_cooldown[i] -= dt
-				if dust_cooldown[i] <= 0:
-					var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
-					_emit(point, outward, w.normal, forward, dust * 0.5)
-					emissions[i] += 1
-					dust_cooldown[i] = lerpf(0.45, 0.10, dust)
-
-func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, density := 1.0) -> void:
-	var i := next_puff
-	next_puff = (i + 1) % PUFFS
-	var puff := puffs[i]
-	if not puff.visible:
-		puff_count += 1
-	ages[i] = 0
-	puff_density[i] = density
-	# Carry a little momentum so billows overlap at highway speed.
-	speeds[i] = outward * (2.7 + .5 * sin(i * 4.0)) + normal * 1.3 \
-			- camera.global_basis.z.slide(normal).normalized() * forward * .46
-	puff_normals[i] = normal
-	var width := _puff_width(density)
-	puff.position = point + normal * (.07 + width * .28) + outward * .15
-	puff.flip_h = i % 3 == 0
-	puff.pixel_size = width / puff.texture.get_width()
-	puff.modulate.a = _puff_opacity(density)
-	puff.show()
-
-func _puff_width(density: float) -> float:
-	return lerpf(.10, .78, density) * sqrt(smoke_scale)
-
-func _puff_opacity(density: float) -> float:
-	return minf(.96, lerpf(.05, .96, density) * sqrt(smoke_scale))
+			continue
+		cooldown[i] -= dt
+		if cooldown[i] <= 0:
+			smoke.emit(point, outward, w.normal, drift, smoke_density, smoke_scale)
+			emissions[i] += 1
+			var rate := minf(60.0, lerpf(3.3, 50.0, smoke_density) * smoke_scale) * axle_rate
+			cooldown[i] += 1.0 / rate
 
 func _mark(a: Vector3, b: Vector3, normal: Vector3, density := 1.0) -> void:
 	var along := b - a
@@ -206,45 +183,25 @@ func _mark(a: Vector3, b: Vector3, normal: Vector3, density := 1.0) -> void:
 	mark_count = mini(mark_count + 1, MARKS)
 	marks.visible_instance_count = maxi(marks.visible_instance_count, mark_count)
 
-func _age_trails(dt: float) -> void:
-	for i in PUFFS:
-		var puff := puffs[i]
-		if not puff.visible:
+func _age_marks() -> void:
+	for i in marks.visible_instance_count:
+		var left := expires[i] - elapsed
+		if expires[i] == 0 or left > .6:
 			continue
-		ages[i] += dt
-		var life := lerpf(.28, LIFE, puff_density[i])
-		if ages[i] >= life:
-			puff.hide()
-			puff_count -= 1
-			continue
-		var age := ages[i] / life
-		var density := puff_density[i]
-		var width := _puff_width(density) + lerpf(.32, 3.4, density) * sqrt(smoke_scale) \
-				* (1.0 + .16 * cos(i * 5.0)) * ease(age, .55)
-		var growth := width - puff.pixel_size * puff.texture.get_width()
-		puff.position += speeds[i] * dt + puff_normals[i] * (growth * .28)
-		puff.pixel_size = width / puff.texture.get_width()
-		puff.modulate.a = _puff_opacity(density) * (1.0 - smoothstep(.38, 1.0, age))
-	if mark_count:
-		for i in marks.visible_instance_count:
-			var left := expires[i] - elapsed
-			if expires[i] == 0 or left > .6:
-				continue
-			marks.set_instance_color(i, Color(1, 1, 1, mark_alpha[i] * smoothstep(0, .6, left)))
-			if left <= 0:
-				mark_count -= 1
-				expires[i] = 0
-		if not mark_count:
-			marks.visible_instance_count = 0
-			next_mark = 0
+		marks.set_instance_color(i, Color(1, 1, 1, mark_alpha[i] * smoothstep(0, .6, left)))
+		if left <= 0:
+			mark_count -= 1
+			expires[i] = 0
+	if not mark_count:
+		marks.visible_instance_count = 0
+		next_mark = 0
 
 func clear() -> void:
 	camera.fov = base_fov
 	intensity = 0
 	lines.hide()
-	for puff in puffs:
-		puff.hide()
-	puff_count = 0
+	if smoke:
+		smoke.clear()
 	emissions = Vector4i.ZERO
 	mark_count = 0
 	next_mark = 0
@@ -253,3 +210,4 @@ func clear() -> void:
 	expires.fill(0)
 	previous.fill(Vector3.INF)
 	cooldown.fill(0.0)
+	dust_cooldown.fill(0.0)

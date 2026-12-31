@@ -23,9 +23,9 @@ func run() -> void:
 	ground.add_child(shape)
 	root.add_child(ground)
 	var failures := 0
-	var base := coast(0)
-	var one := coast(1 << 3)   # RR on gravel
-	var side := coast((1 << 2) | (1 << 3))  # rear axle on gravel
+	var base := await coast(0)
+	var one := await coast(1 << 3)   # RR on gravel
+	var side := await coast((1 << 2) | (1 << 3))  # rear axle on gravel
 	print("Baseline all-asphalt:   speed loss %.3f m/s, peak yaw %.2f deg" % [base.x, base.y])
 	print("One wheel on gravel:    speed loss %.3f m/s, peak yaw %.2f deg" % [one.x, one.y])
 	print("Rear axle on gravel:    speed loss %.3f m/s, peak yaw %.2f deg" % [side.x, side.y])

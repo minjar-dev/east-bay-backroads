@@ -38,5 +38,6 @@ func run() -> void:
 	if car.surface_at(asphalt, Vector3(0, 0, 2.0)) != "asphalt":
 		push_error("Asphalt surface should pass through unchanged")
 		failures += 1
+	asphalt.free()
 	print("Gravel apron failures: ", failures)
 	quit(failures)

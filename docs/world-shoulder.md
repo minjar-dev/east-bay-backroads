@@ -98,12 +98,12 @@ how it reads and behaves:
 
 | Location | Palette | Median | P95 | Screenshot |
 | --- | --- | ---: | ---: | --- |
-| Carquinez 45 | California Gold |  |  |  |
-| Carquinez 45 | Last Light |  |  |  |
-| Port Costa 329 | California Gold |  |  |  |
-| Port Costa 329 | Last Light |  |  |  |
-| McEwen 350 | California Gold |  |  |  |
-| McEwen 350 | Last Light |  |  |  |
+| Carquinez 45 | California Gold | 5.54 ms | 6.74 ms | [Screenshot](art/shots/carquinez/shoulder-v2-carquinez-gold.jpg) |
+| Carquinez 45 | Last Light | 5.53 ms | 6.71 ms | [Screenshot](art/shots/carquinez/shoulder-v2-carquinez-last-light.jpg) |
+| Port Costa 329 | California Gold | 3.86 ms | 4.97 ms | [Screenshot](art/shots/carquinez/shoulder-v2-port-costa-gold.jpg) |
+| Port Costa 329 | Last Light | 3.64 ms | 4.80 ms | [Screenshot](art/shots/carquinez/shoulder-v2-port-costa-last-light.jpg) |
+| McEwen 350 | California Gold | 5.17 ms | 6.00 ms | [Screenshot](art/shots/carquinez/shoulder-v2-mcewen-gold.jpg) |
+| McEwen 350 | Last Light | 4.89 ms | 5.93 ms | [Screenshot](art/shots/carquinez/shoulder-v2-mcewen-last-light.jpg) |
 
 Reproduce the captures after importing the M1 assets.
 
@@ -117,11 +117,28 @@ godot --headless --path game --script tests/test_drift_fx.gd
 godot --headless --path game --script tests/test_traction_feedback.gd
 ```
 
-### Notes
+### Verification (2026-12-31)
 
-- `docs/handling-spec.md` still lists gravel at 0.83; this branch tunes it to
-  0.75 per the shoulder-2 request (0.7–0.8x asphalt). Reconcile the spec at
-  merge time.
-- `docs/m3-offroad.md` gravel braking figures were measured at 0.83 grip and
-  may shift slightly with 0.75; re-verify before merge.
+Godot 4.5.1, Compatibility renderer, NVIDIA T500. Worst P95 was 6.74 ms
+against the 16.67 ms budget. The 7.342 km shoulder mesh has 51,230
+vertices and 81,952 triangles. Gravel grip is 0.75 as recorded in the
+[handling spec](handling-spec.md).
 
+The 60 mph off-road regression failed at this tuning. The right pair on
+gravel reached 24.21° peak yaw against the 15° limit. All-gravel lateral
+force matched all-grass at 10,647 N, and the all-gravel stop was 0.01 m
+longer. The test requires progressively lower lateral force and longer
+stops across those surfaces.
+
+| Surface | Stop (m) | Peak yaw (°) | Lateral force (N) | Coast speed (m/s) |
+| --- | ---: | ---: | ---: | ---: |
+| Asphalt | 34.77 | 0.00 | 14,197 | 25.417 |
+| Front right gravel | 38.68 | 9.31 | 13,195 | 25.105 |
+| Right pair gravel | 42.41 | 24.21 | 12,422 | 24.892 |
+| All gravel | 45.45 | 0.00 | 10,647 | 24.331 |
+| All grass | 45.44 | 0.00 | 10,647 | 24.150 |
+
+In the two-second coast check, one rear wheel on gravel lost 1.203 m/s
+versus 0.976 m/s on asphalt. Peak yaw was 1.21 degrees against the
+2-degree pull requirement. The symmetric rear-axle case lost 1.433 m/s
+with 0.00 degrees of yaw.
