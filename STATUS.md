@@ -86,6 +86,18 @@ Worst P95 was 6.20 ms against 16.67 ms at 1280×720 on the NVIDIA T500.
 All 122 Python tests and 25 headless Godot runs passed, including the full
 462-point arcade replay.
 
+### Tire smoke by vehicle archetype
+
+On `fx/smoke-physics`, tire smoke uses vehicle mass, rated power, tread
+speed and slip work. In the same one-second burnout, the light roadster
+emitted 28 puffs, the current coupe 34, and supercharged muscle 102.
+Muscle puffs started 1.95× wider than the roadster's, with 27.2× the
+integrated visible coverage. The
+[matched Carquinez screenshots and timings](docs/fx-smoke-physics.md)
+show 5, 10 and 44 live puffs respectively. Worst T500 P95 was 8.04 ms against
+a 16.67 ms budget at 1280×720. All 122 Python tests and 29 headless Godot
+checks passed, including the full 462-point arcade replay.
+
 ### Driving camera views
 
 On `game/camera`, the right stick or right mouse drag looks around in both
