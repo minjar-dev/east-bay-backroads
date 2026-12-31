@@ -109,6 +109,16 @@ All 122 Python tests and 24 headless Godot runs passed. The full 462-point
 arcade replay matched the pre-camera trace. A physical-controller camera
 check remains open.
 
+### Cel-shaded tire smoke
+
+On `fx/cel-smoke`, a 64-slot pool of outlined 3D puffs rises from the tire
+contacts in white and lavender bands. The matched contact fixture emitted
+zero front puffs in RWD. Muscle emitted 102 puffs to the roadster's 28 and
+produced 27.3× the integrated coverage. Both Carquinez screenshots recorded
+four live tread marks. Worst T500 P95 was 7.48 ms against 16.67 ms at
+1280×720. All 122 Python tests and 26 headless Godot runs passed.
+[Captures and verification](docs/fx-cel-smoke.md)
+
 ## Coordinator queue and known issues
 
 ### Integration queue · Dec 30

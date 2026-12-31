@@ -48,6 +48,10 @@ func run() -> void:
 		await profile()
 		return
 	if rear_drive:
+		if not smoke_profile.is_empty():
+			view.panel.hide()
+			view.traction_hud.hide()
+			world.status.hide()
 		var result := await capture("rwd", 110)
 		quit(int(not result))
 		return
@@ -73,8 +77,14 @@ func replay() -> void:
 	view.update_feedback(DT, speed)
 	if "--profile" not in OS.get_cmdline_user_args():
 		var camera := view.camera
-		camera.global_position += camera.global_basis.x * 1.5 + Vector3.UP * .30
-		camera.look_at(car.global_position + Vector3.UP * .35)
+		var focus := car.global_position + Vector3.UP * .35
+		if smoke_profile.is_empty():
+			camera.global_position += camera.global_basis.x * 1.5 + Vector3.UP * .30
+		else:
+			var rear := car.global_basis.z.slide(Vector3.UP).normalized()
+			camera.global_position = focus + rear * 2.2 + Vector3.UP * 2.2 + Vector3.UP.cross(rear) * 7.3
+			focus += rear * .7
+		camera.look_at(focus)
 	tick = (tick + 1) % REPLAY_TICKS
 
 func capture(label: String, launch_tick: int) -> bool:
@@ -97,12 +107,13 @@ func capture(label: String, launch_tick: int) -> bool:
 		file = "res://../docs/art/shots/carquinez/smoke-scale-rwd.png"
 		print("RWD cumulative puffs FL/FR/RL/RR: ", fx.emissions)
 	if not smoke_profile.is_empty():
-		file = "res://../docs/art/shots/carquinez/smoke-physics-" + smoke_profile + ".png"
+		file = "res://../docs/art/shots/carquinez/cel-smoke-" + smoke_profile + ".png"
 		print("Smoke profile: ", smoke_profile)
 	var saved := root.get_texture().get_image().save_png(file) == OK
 	var spinning := fx.puff_count > 0 and fx.mark_count > 0
 	var hooked := peak_slip < .20 and fx.puff_count == 0
-	if not saved or not paved or not (spinning if label in ["full-throttle", "rwd"] else hooked):
+	var front_clear := not rear_drive or (fx.emissions.x == 0 and fx.emissions.y == 0)
+	if not saved or not paved or not front_clear or not (spinning if label in ["full-throttle", "rwd"] else hooked):
 		push_error("Capture did not produce the requested state: " + label)
 		return false
 	return true
