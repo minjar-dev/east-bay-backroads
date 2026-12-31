@@ -4,7 +4,8 @@ extends Node3D
 const Chassis := preload("res://scripts/chassis.gd")
 const PUFFS := 24
 const MARKS := 160
-const LIFE := .29
+const LIFE := .55
+const ContactFX := preload("res://scripts/contact_fx.gd")
 
 class SpeedLines extends Node2D:
 	var phase := 0.0
@@ -31,10 +32,12 @@ var previous := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 var cooldown := [0.0, 0.0, 0.0, 0.0]
 var puffs: Array[Sprite3D] = []
 var puff_count := 0
+var emissions := Vector4i.ZERO
 var next_puff := 0
 var ages := PackedFloat32Array()
 var puff_density := PackedFloat32Array()
 var speeds := PackedVector3Array()
+var puff_normals := PackedVector3Array()
 var marks := MultiMesh.new()
 var mark_count := 0
 var next_mark := 0
@@ -58,6 +61,7 @@ func _build_trails() -> void:
 	ages.resize(PUFFS)
 	ages.fill(LIFE + 1)
 	speeds.resize(PUFFS)
+	puff_normals.resize(PUFFS)
 	puff_density.resize(PUFFS)
 	for i in PUFFS:
 		var puff := Sprite3D.new()
@@ -89,7 +93,7 @@ func _build_trails() -> void:
 	trails.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(trails)
 
-func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = []) -> void:
+func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_share := .40) -> void:
 	if not enabled:
 		return
 	var target := smoothstep(18.0, 25.0, forward)
@@ -112,9 +116,14 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = []) -> void:
 	for i in wheels.size():
 		var w := wheels[i]
 		var lateral := 0.0
-		if i >= 2 and forward >= 6 and w.on_pavement():
-			lateral = smoothstep(10.0, 30.0, absf(w.tire.angle_deg))
-		var longitudinal := smoothstep(.20, .75, w.powered_slip())
+		if forward >= 6 and w.on_pavement():
+			var driven := front_share > 0 if i < 2 else front_share < 1
+			var angle := absf(w.tire.angle_deg)
+			var threshold := 16.0 if i < 2 else 10.0
+			lateral = smoothstep(threshold, 30.0, angle) * smoothstep(800.0, 7500.0, ContactFX.lateral_work(w))
+			lateral *= 1.0 if driven else 0.10
+		var spin := w.powered_slip()
+		var longitudinal := smoothstep(.20, .75, spin) * smoothstep(600.0, 12500.0, ContactFX.powered_work(w, spin))
 		var density := maxf(lateral, longitudinal)
 		if density <= 0:
 			previous[i] = Vector3.INF
@@ -131,7 +140,8 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = []) -> void:
 		if cooldown[i] <= 0:
 			var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
 			_emit(point, outward, w.normal, forward, density)
-			cooldown[i] = lerpf(.075, .024, density)
+			emissions[i] += 1
+			cooldown[i] = lerpf(.30, .034, density)
 
 func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, density := 1.0) -> void:
 	var i := next_puff
@@ -144,10 +154,12 @@ func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, de
 	# Carry a little momentum so billows overlap at highway speed.
 	speeds[i] = outward * (2.7 + .5 * sin(i * 4.0)) + normal * 1.3 \
 			- camera.global_basis.z.slide(normal).normalized() * forward * .46
-	puff.position = point + normal * .07 + outward * .15
+	puff_normals[i] = normal
+	var width := lerpf(.10, .78, density)
+	puff.position = point + normal * (.07 + width * .28) + outward * .15
 	puff.flip_h = i % 3 == 0
-	puff.pixel_size = lerpf(.22, .38, density) / puff.texture.get_width()
-	puff.modulate.a = lerpf(.28, 1.0, density)
+	puff.pixel_size = width / puff.texture.get_width()
+	puff.modulate.a = lerpf(.05, .96, density)
 	puff.show()
 
 func _mark(a: Vector3, b: Vector3, normal: Vector3, density := 1.0) -> void:
@@ -155,7 +167,8 @@ func _mark(a: Vector3, b: Vector3, normal: Vector3, density := 1.0) -> void:
 	var across := along.cross(normal).normalized() * .26
 	var axes := Basis(across, along + along.normalized() * .025, normal)
 	marks.set_instance_transform(next_mark, Transform3D(axes, (a + b) * .5))
-	marks.set_instance_color(next_mark, Color(1, 1, 1, lerpf(.25, .88, density)))
+	mark_alpha[next_mark] = lerpf(.015, .88, density)
+	marks.set_instance_color(next_mark, Color(1, 1, 1, mark_alpha[next_mark]))
 	expires[next_mark] = elapsed + 2.8
 	next_mark = (next_mark + 1) % MARKS
 	mark_count = mini(mark_count + 1, MARKS)
@@ -167,14 +180,18 @@ func _age_trails(dt: float) -> void:
 		if not puff.visible:
 			continue
 		ages[i] += dt
-		if ages[i] >= LIFE:
+		var life := lerpf(.28, LIFE, puff_density[i])
+		if ages[i] >= life:
 			puff.hide()
 			puff_count -= 1
 			continue
-		puff.position += speeds[i] * dt
-		var width := .38 + (1.35 + .28 * cos(i * 5.0)) * ease(ages[i] / LIFE, .45)
-		puff.pixel_size = width * lerpf(.65, 1.0, puff_density[i]) / puff.texture.get_width()
-		puff.modulate.a = lerpf(.28, 1.0, puff_density[i]) * (1.0 - smoothstep(.17, LIFE, ages[i]))
+		var age := ages[i] / life
+		var density := puff_density[i]
+		var width := lerpf(.10, .78, density) + lerpf(.32, 3.4, density) * (1.0 + .16 * cos(i * 5.0)) * ease(age, .55)
+		var growth := width - puff.pixel_size * puff.texture.get_width()
+		puff.position += speeds[i] * dt + puff_normals[i] * (growth * .28)
+		puff.pixel_size = width / puff.texture.get_width()
+		puff.modulate.a = lerpf(.05, .96, density) * (1.0 - smoothstep(.38, 1.0, age))
 	if mark_count:
 		for i in marks.visible_instance_count:
 			var left := expires[i] - elapsed
@@ -195,6 +212,7 @@ func clear() -> void:
 	for puff in puffs:
 		puff.hide()
 	puff_count = 0
+	emissions = Vector4i.ZERO
 	mark_count = 0
 	next_mark = 0
 	if marks.instance_count:

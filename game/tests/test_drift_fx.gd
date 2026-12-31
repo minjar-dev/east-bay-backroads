@@ -26,6 +26,8 @@ func run() -> void:
 		wheel.contact = true
 		wheel.normal = Vector3.UP
 		wheel.load_n = 3000
+		wheel.velocity.y = 4.0
+		wheel.tire.force = Vector2(2400, -2400)
 		wheel.tire.surface = "asphalt"
 		wheel.tire.angle_deg = 14 if i < 2 else 8
 		wheel.point.x = i
@@ -121,5 +123,27 @@ func run() -> void:
 		feedback.step(tires, DT)
 	check(fx.puff_count == 0 and fx.mark_count == 1 and feedback.squeal < .05,
 			"Hook-up stops burnout cues and leaves the track")
+	var previous_sample := Vector4.ZERO
+	for ratio in [.50, 4.0]:
+		fx.clear()
+		feedback = preload("res://scripts/traction_feedback.gd").new()
+		front.tire.ratio = ratio
+		front.tire.omega = (1.0 + ratio * 1.5) / Chassis.Coupe.R
+		fx.step(DT, 1, tires)
+		var size := fx.puffs[(fx.next_puff + fx.PUFFS - 1) % fx.PUFFS].pixel_size
+		var alpha := fx.puffs[(fx.next_puff + fx.PUFFS - 1) % fx.PUFFS].modulate.a
+		front.point.z -= .4
+		for tick in 30:
+			fx.step(DT, 1, tires)
+			feedback.step(tires, DT)
+		var sample := Vector4(size, alpha, fx.mark_alpha[0], feedback.squeal)
+		if ratio < 1:
+			previous_sample = sample
+			check(fx.emissions.x == 1, "Light slip emits isolated wisps")
+		else:
+			check(sample.x > previous_sample.x * 2 and sample.y > previous_sample.y * 2
+					and sample.z > previous_sample.z * 2 and sample.w > previous_sample.w
+					and fx.emissions.x >= 5,
+					"Burnout grows particle size, opacity, frequency, mark opacity and screech")
 	print("Drift FX failures: ", failures)
 	quit(int(failures != 0))

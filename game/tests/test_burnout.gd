@@ -50,6 +50,11 @@ func launch(label: String, trigger: float, front_share := .40) -> Dictionary:
 	root.add_child(car)
 	for tick in 60:
 		await physics_frame
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var effects := preload("res://scripts/drift_fx.gd").new()
+	root.add_child(effects)
+	effects.setup(camera)
 	var start := car.position
 	var ratios := Vector4.ZERO
 	var demand := Vector4.ZERO
@@ -65,6 +70,7 @@ func launch(label: String, trigger: float, front_share := .40) -> Dictionary:
 		car.controls.pedals(pedal, 0, label == "W", false, false, false, false,
 				-car.linear_velocity.z, DT)
 		await physics_frame
+		effects.step(DT, -car.linear_velocity.z, car.wheels, front_share)
 		var previous := distance
 		distance = start.z - car.position.z
 		var slipping := false
@@ -87,6 +93,15 @@ func launch(label: String, trigger: float, front_share := .40) -> Dictionary:
 			[label, ratios.x, ratios.y, ratios.z, ratios.w,
 			demand.x, demand.y, demand.z, demand.w, spin_seconds, angle, gate])
 	check(is_finite(gate), label + " reaches the gate")
+	var emissions := effects.emissions
+	if label == "100% RWD":
+		print("RWD front/rear emissions: ", emissions.x + emissions.y, "/", emissions.z + emissions.w)
+		check(emissions.z > 10 and emissions.w > 10 and emissions.z + emissions.w > 10 * (emissions.x + emissions.y),
+				"Standing burnout smoke is rear dominant")
+	if label == "35% trigger":
+		check(emissions == Vector4i.ZERO, "Gentle acceleration does not produce smoke")
+	effects.free()
+	camera.free()
 	car.free()
 	return {"ratios": ratios, "demand": demand, "torque": torque, "angle": angle,
 			"spin_seconds": spin_seconds, "gate": gate}

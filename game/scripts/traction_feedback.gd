@@ -1,6 +1,8 @@
 extends RefCounted
 
 # Presentation state derived from the simulation. It never feeds tire forces.
+const ContactFX := preload("res://scripts/contact_fx.gd")
+
 var scrub := 0.0
 var squeal := 0.0
 var smoke := 0.0
@@ -15,10 +17,17 @@ func step(wheels: Array, dt: float) -> void:
 	var rear_angle := 0.0
 	var signed_rear := 0.0
 	var valid_slide := false
-	var drive_slip := 0.0
+	var powered_screech := 0.0
+	var lateral_screech := 0.0
 	for i in wheels.size():
 		var w = wheels[i]
-		drive_slip = maxf(drive_slip, w.powered_slip())
+		var slip: float = w.powered_slip()
+		powered_screech = maxf(powered_screech, smoothstep(.12, .55, slip)
+				* smoothstep(200.0, 3600.0, ContactFX.powered_work(w, slip)))
+		if w.on_pavement():
+			var angle: float = absf(w.tire.angle_deg)
+			lateral_screech = maxf(lateral_screech, smoothstep(7.0, 11.0, angle)
+					* smoothstep(300.0, 2400.0, ContactFX.lateral_work(w)))
 		if i >= 2:
 			driven_use = maxf(driven_use, w.tire.utilization)
 			if absf(w.tire.angle_deg) > rear_angle:
@@ -33,7 +42,7 @@ func step(wheels: Array, dt: float) -> void:
 	var attack := 1.0 - exp(-dt * 18.0)
 	var release := 1.0 - exp(-dt * 9.0)
 	scrub = lerpf(scrub, load_warning * (1.0 - .55 * slide), attack if load_warning > scrub else release)
-	var squeal_target := maxf(slide, smoothstep(.12, .55, drive_slip))
+	var squeal_target := maxf(lateral_screech, powered_screech)
 	squeal = lerpf(squeal, squeal_target, attack if squeal_target > squeal else release)
 	smoke = lerpf(smoke, smoke_target, attack if smoke_target > smoke else release)
 	low_motor = lerpf(.08, .16, clampf((driven_use - .90) / .10, 0, 1)) * slide
