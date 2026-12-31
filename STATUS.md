@@ -86,6 +86,17 @@ Worst P95 was 6.20 ms against 16.67 ms at 1280×720 on the NVIDIA T500.
 All 122 Python tests and 25 headless Godot runs passed, including the full
 462-point arcade replay.
 
+### Driving camera views
+
+On `game/camera`, the right stick or right mouse drag looks around in both
+chassis and arcade. Release returns the camera smoothly to its centered view.
+C or R3 cycles Chase, Hood and the left-seat Driver eye placeholder. The
+[four McEwen captures and timings](docs/game-camera.md) show all three views
+and chase orbit. Worst T500 P95 was 5.99 ms against 16.67 ms at 1280×720.
+All 122 Python tests and 24 headless Godot runs passed. The full 462-point
+arcade replay matched the pre-camera trace. A physical-controller camera
+check remains open.
+
 ## Coordinator queue and known issues
 
 ### Integration queue · Dec 30
@@ -139,6 +150,10 @@ Frame pacing over the full drive still needs a check.
 ### Style / ambience — grass tufts · Dec 30
 
 On `style/ambience`, MultiMesh grass tufts now line the road corridor (golden California Gold palette, vertex wind sway, alpha fade from 150 m to 0 by 230 m). Files: `game/scripts/grass.gd`, `game/assets/grass.gdshader`, `game/scenes/main.tscn`, plus one forwarding line in `game/scripts/main.gd`. Chase-cam CA Gold screenshot saved to `docs/art/shots/carquinez/ambience-gold.png`. Quiet T500 at 1280×720, VSync off, 45 warmup and 600 timed frames: median 6.08 ms, P95 8.22 ms against the 16.67 ms budget. All 122 Python tests pass; three-exit files untouched. Branch not merged (James/CC control merges to main).
+
+### Docs / car-specs-2 — seven car archetype spec sheets
+
+On `docs/car-specs-2`, added spec sheets in `docs/cars/` following the `docs/cars/light-roadster.md` template (sourced real stats, handling-spec translation, burnout/launch character, interior/FP notes, cited sources): `rally-sedan.md` (Subaru Impreza WRX STI), `gt-coupe.md` (Nissan 300ZX Z32), `sport-sedan.md` (BMW E39 M5), `rear-engine-sports.md` (Porsche 911 993/996), `v8-sports.md` (Chevrolet Corvette C5), `classic-pony.md` (Ford Mustang GT 5.0), `supercharged-muscle.md` (Dodge Challenger SRT Hellcat). One commit per car. Branch not merged (James/CC control merges to main).
 
 ### Open checks
 

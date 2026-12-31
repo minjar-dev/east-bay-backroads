@@ -40,7 +40,8 @@ var steering := preload("res://scripts/steering.gd").new()
 @onready var panel := Label.new()
 const DriftFX := preload("res://scripts/drift_fx.gd")
 var effects: DriftFX
-var chase_camera: Camera3D
+const DriveCamera := preload("res://scripts/drive_camera.gd")
+var chase_camera: DriveCamera
 
 func _ready() -> void:
 	var overlay := CanvasLayer.new()
@@ -57,13 +58,15 @@ func _ready() -> void:
 
 	var pivot := Node3D.new()
 	pivot.name = "camera_pivot"
-	chase_camera = Camera3D.new()
+	chase_camera = DriveCamera.new()
 	chase_camera.name = "chase_camera"
 	# Camera3D starts interpolating when it enters the tree.
 	chase_camera.transform = global_transform.affine_inverse() * _chase_pose()
 	pivot.add_child(chase_camera)
 	add_child(pivot)
 	if coupe:
+		var terrain_height := func(x: float, z: float): return sample_terrain_height(x, z, true)
+		chase_camera.bind(coupe, RID(), terrain_height if not heights.is_empty() else Callable())
 		effects = DriftFX.new()
 		add_child(effects)
 		effects.setup(chase_camera)
@@ -143,12 +146,12 @@ func _physics_process(delta: float) -> void:
 		var travel := (global_position - before).dot(forward)
 		coupe.animate_wheels(travel,angle)
 		effects.step(delta, speed)
-	_update_visuals()
+	_update_visuals(delta)
 
-func _update_visuals() -> void:
+func _update_visuals(delta := 0.0) -> void:
 	if coupe:
 		coupe.fit_to_road(road_height_offset, sample_ground_height)
-	chase_camera.global_transform = _chase_pose()
+	chase_camera.advance(delta, _chase_pose(), global_position + Vector3.UP, controls.pad)
 
 func sample_terrain_height(x: float, z: float, constrain_contact := false) -> float:
 	if heights.is_empty():
