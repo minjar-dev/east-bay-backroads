@@ -13,6 +13,7 @@ var view: View
 var start: Transform3D
 var tick := 0
 var modulated := false
+var rear_drive := "--rwd" in OS.get_cmdline_user_args()
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -26,11 +27,17 @@ func run() -> void:
 	root.add_child(world)
 	car = world.get_node("car") as Chassis
 	view = root.get_camera_3d().get_parent() as View
+	if rear_drive:
+		car.powertrain.front_share = 0.0
 	start = car.transform
 	view.set_physics_process(false)
 	physics_frame.connect(replay)
 	if "--profile" in OS.get_cmdline_user_args():
 		await profile()
+		return
+	if rear_drive:
+		var result := await capture("rwd", 110)
+		quit(int(not result))
 		return
 	var spin := await capture("full-throttle", 145)
 	modulated = true
@@ -74,10 +81,13 @@ func capture(label: String, launch_tick: int) -> bool:
 			[label, (tick - SETTLE_TICKS) * DT, car.linear_velocity.length(), car.sideslip_deg,
 			ratios, view.feedback.squeal, fx.puff_count, fx.mark_count])
 	var file := "res://../docs/art/shots/carquinez/m3-burnout-" + label + ".png"
+	if rear_drive:
+		file = "res://../docs/art/shots/carquinez/smoke-scale-rwd.png"
+		print("RWD cumulative puffs FL/FR/RL/RR: ", fx.emissions)
 	var saved := root.get_texture().get_image().save_png(file) == OK
 	var spinning := fx.puff_count > 0 and fx.mark_count > 0
 	var hooked := peak_slip < .20 and fx.puff_count == 0
-	if not saved or not paved or not (spinning if label == "full-throttle" else hooked):
+	if not saved or not paved or not (spinning if label in ["full-throttle", "rwd"] else hooked):
 		push_error("Capture did not produce the requested state: " + label)
 		return false
 	return true

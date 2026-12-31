@@ -3,7 +3,7 @@ extends Node3D
 const Chassis := preload("res://scripts/chassis.gd")
 @onready var car := get_parent() as Chassis
 @onready var start := car.global_transform
-var camera := Camera3D.new()
+var camera := preload("res://scripts/drive_camera.gd").new()
 var panel := Label.new()
 var effects := preload("res://scripts/drift_fx.gd").new()
 var feedback := preload("res://scripts/traction_feedback.gd").new()
@@ -15,6 +15,7 @@ func _ready() -> void:
 	top_level = true
 	camera.transform = global_transform.affine_inverse() * _chase_pose()
 	add_child(camera)
+	camera.bind(car.model, car.get_rid())
 	camera.current = true
 	camera.fov = 60
 	add_child(effects)
@@ -42,8 +43,8 @@ func _physics_process(delta: float) -> void:
 	update_feedback(delta, speed)
 
 func update_feedback(delta: float, speed: float) -> void:
-	camera.global_transform = _chase_pose()
-	effects.step(delta, speed, car.wheels)
+	camera.advance(delta, _chase_pose(), car.global_position + Vector3.UP * 0.35, car.controls.pad)
+	effects.step(delta, speed, car.wheels, car.powertrain.front_share)
 	feedback.step(car.wheels, delta)
 	if "--no-tire-audio" not in OS.get_cmdline_user_args():
 		tire_audio.step(feedback, delta)
@@ -120,6 +121,7 @@ func _handle_key(key: Key) -> void:
 			car.global_transform = start
 			car.reset_motion()
 			effects.clear()
+			camera.center()
 			car.reset_physics_interpolation()
 			_physics_process(0)
 			reset_physics_interpolation()

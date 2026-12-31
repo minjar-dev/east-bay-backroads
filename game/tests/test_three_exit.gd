@@ -111,6 +111,18 @@ func drive(world: Node, route: Array[Vector3], width: float, name: String,
 	car.keyboard_request = false
 	world.add_child(car)
 
+	var fx: Node3D
+	var fx_camera: Camera3D
+	var peak_puffs := 0
+	var limit_wheel_use := 0.0
+	var limit_shot := false
+	var capture_limit := take_shot and name == "smooth" and "--smoke-scale" in OS.get_cmdline_user_args()
+	if name == "smooth":
+		fx_camera = Camera3D.new()
+		world.add_child(fx_camera)
+		fx = preload("res://scripts/drift_fx.gd").new()
+		world.add_child(fx)
+		fx.setup(fx_camera)
 	var entry := 0.0
 	var full_under_lock := false
 	var peak := 0.0
@@ -130,6 +142,12 @@ func drive(world: Node, route: Array[Vector3], width: float, name: String,
 		var v := car.linear_velocity.length()
 		var lock := smoothstep(-13.0, -10.0, d) * (1.0 - smoothstep(-5.0, 6.0, d))
 		car.steer_request = .37 * lock
+		if fx != null:
+			fx_camera.global_basis = car.global_basis
+			fx.step(1.0 / HZ, v, car.wheels, car.powertrain.front_share)
+			peak_puffs = maxi(peak_puffs, fx.puff_count)
+			for wheel in car.wheels:
+				limit_wheel_use = maxf(limit_wheel_use, wheel.tire.utilization)
 		var rt := trigger(name, d)
 		car.controls.pedals(rt, 0, false, false, false, false, false, v, 1.0 / HZ)
 		if d >= -10.0:
@@ -157,9 +175,18 @@ func drive(world: Node, route: Array[Vector3], width: float, name: String,
 			break
 		last_d = d
 		last_speed = v
+		if capture_limit and not limit_shot and limit_wheel_use >= .95:
+			await capture_gate(world, car, name, false)
+			limit_shot = true
 	check(full_under_lock == (name in ["early", "lift"]), name + " unexpected throttle timing")
-	if take_shot:
+	if fx != null:
+		check(limit_wheel_use >= .90 and peak_puffs <= 2, "Smooth exit reaches the limit with near-zero smoke")
+		print("Smooth exit peak tire use %.3f, peak visible smoke %d" % [limit_wheel_use, peak_puffs])
+	if take_shot and not limit_shot and (name == "smooth" or "--smoke-scale" not in OS.get_cmdline_user_args()):
 		await capture_gate(world, car, name)
+	if fx != null:
+		fx.free()
+		fx_camera.free()
 	car.free()
 	var mean := total / maxi(samples, 1)
 	print(("%s entry %.3f gate %.3f m/s peak/mean %.2f/%.2f%% offset %.3f m " +
@@ -168,7 +195,7 @@ func drive(world: Node, route: Array[Vector3], width: float, name: String,
 	return {"entry": entry, "speed": speed, "peak": peak, "mean": mean, "offset": offset,
 			"paved": shoulder_ticks == 0}
 
-func capture_gate(world: Node, car: Chassis, name: String) -> void:
+func capture_gate(world: Node, car: Chassis, name: String, pause := true) -> void:
 	# Match the chassis view without sampling a connected controller.
 	var camera := Camera3D.new()
 	camera.fov = 60
@@ -186,10 +213,13 @@ func capture_gate(world: Node, car: Chassis, name: String) -> void:
 	var forward := -car.global_basis.z.slide(Vector3.UP).normalized()
 	camera.position = car.position - forward * 5.5 + Vector3.UP * 1.8
 	camera.look_at(car.position + Vector3.UP * .35)
-	car.freeze = true
-	car.reset_physics_interpolation()
+	if pause:
+		car.freeze = true
+		car.reset_physics_interpolation()
 	await RenderingServer.frame_post_draw
 	var path := "user://exit-%s.jpg" % name
+	if name == "smooth" and "--smoke-scale" in OS.get_cmdline_user_args():
+		path = "res://../docs/art/shots/carquinez/smoke-scale-limit.jpg"
 	check(root.get_texture().get_image().save_jpg(path, .94) == OK, "Failed to save " + path)
 	print(ProjectSettings.globalize_path(path))
 	layer.free()

@@ -15,8 +15,9 @@ func _initialize() -> void:
 		var w := Chassis.Wheel.new()
 		w.contact = true
 		w.load_n = 3000
-		w.velocity = Vector2(20, 0)
+		w.velocity = Vector2(20, 4)
 		w.tire.surface = "asphalt"
+		w.tire.force.y = -2800
 		w.tire.utilization = .85
 		w.tire.angle_deg = 6
 		wheels.append(w)
