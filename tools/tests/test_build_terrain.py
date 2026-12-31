@@ -472,6 +472,98 @@ class CarveVertexTests(unittest.TestCase):
         self.assertAlmostEqual(new_elev, 49.95)
 
 
+class ApronCarvingTests(unittest.TestCase):
+    """The apron band (road edge + apron width) carves to road height exactly."""
+
+    def setUp(self):
+        self.segments = [((0.0, 0.0, 50.0), (100.0, 0.0, 50.0))]
+        self.half_width = 3.5
+        self.apron_m = 1.25
+        self.apron_outer = self.half_width + self.apron_m  # 4.75 m
+        self.inner_m = DEFAULT_INNER_M
+        self.corridor_m = DEFAULT_CORRIDOR_M
+
+    def test_apron_band_carves_to_road_height(self):
+        # Center of the apron band: terrain should equal road elev exactly.
+        new_elev = carve_vertex(100.0, 50.0, 2.0, self.segments,
+                                self.inner_m, self.corridor_m, 0.0)
+        self.assertAlmostEqual(new_elev, 50.0)
+
+    def test_apron_outer_edge_carves_to_road_height(self):
+        # At exactly the apron outer edge (4.75 m from centerline).
+        new_elev = carve_vertex(100.0, 50.0, self.apron_outer, self.segments,
+                                self.inner_m, self.corridor_m, 0.0)
+        self.assertAlmostEqual(new_elev, 50.0)
+
+    def test_beyond_apron_still_shelved(self):
+        # Just beyond the apron band but within inner_m: road - gap.
+        gap = max(0.05, DEFAULT_OFFSET_M) + 0.01
+        new_elev = carve_vertex(100.0, 50.0, self.apron_outer + 0.1,
+                                self.segments, self.inner_m, self.corridor_m, gap)
+        self.assertAlmostEqual(new_elev, 50.0 - gap)
+
+    def test_real_data_apron_band_carved(self):
+        import json
+        centerline_path = Path(__file__).resolve().parents[2] / "data" / "m1_elevated.geojson"
+        meta_path = Path(__file__).resolve().parents[2] / "data" / "m1_road.meta.json"
+        if not (centerline_path.exists() and meta_path.exists()):
+            self.skipTest("real data not available")
+        data = json.loads(centerline_path.read_text())
+        coords = data["features"][0]["geometry"]["coordinates"]
+        elevs = data["features"][0]["properties"]["elevation_m"]
+        meta = json.loads(meta_path.read_text())
+        lat0, lon0 = meta["origin_lat"], meta["origin_lon"]
+        width = float(meta["width_m"])
+        half_width = width / 2.0
+        apron_outer = half_width + 1.25
+
+        segments = []
+        for i in range(len(coords) - 1):
+            x1, z1 = project_latlon(coords[i][1], coords[i][0], lat0, lon0)
+            x2, z2 = project_latlon(coords[i + 1][1], coords[i + 1][0], lat0, lon0)
+            segments.append(((x1, z1, elevs[i]), (x2, z2, elevs[i + 1])))
+
+        # Walk each segment and sample points across the apron band. With
+        # off=0.0 the apron band carves to the nearest segment's road height
+        # exactly (full blend, no shelf).
+        worst_delta = 0.0
+        checked = 0
+        for seg_idx, ((x0, z0, e0), (x1, z1, e1)) in enumerate(segments):
+            dx = x1 - x0
+            dz = z1 - z0
+            length = math.hypot(dx, dz)
+            if length == 0:
+                continue
+            tx, tz = dx / length, dz / length
+            nx, nz = -tz, tx
+            for s in [0.25, 0.5, 0.75]:
+                cx = x0 + tx * length * s
+                cz = z0 + tz * length * s
+                for across in [half_width + 0.2, half_width + 1.0, apron_outer - 0.1]:
+                    px = cx + nx * across
+                    pz = cz + nz * across
+                    dist, near = nearest_segment(px, pz, segments)
+                    if dist > apron_outer:
+                        continue  # outside the apron band; shelf applies instead
+                    (xa, za, ea), (xb, zb, eb) = segments[near]
+                    sdx = xb - xa
+                    sdz = zb - za
+                    s_len_sq = sdx * sdx + sdz * sdz
+                    if s_len_sq == 0:
+                        seg_road = ea
+                    else:
+                        t = ((px - xa) * sdx + (pz - za) * sdz) / s_len_sq
+                        t = max(0.0, min(1.0, t))
+                        seg_road = ea + t * (eb - ea)
+                    new_elev = carve_vertex(seg_road + 10.0, px, pz, segments,
+                                            DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, 0.0)
+                    worst_delta = max(worst_delta, abs(new_elev - seg_road))
+                    checked += 1
+
+        self.assertGreater(checked, 0)
+        self.assertLessEqual(worst_delta, 1e-6)
+
+
 class RealDataCarvingTests(unittest.TestCase):
     def test_real_data_corridor_carved(self):
         import json
