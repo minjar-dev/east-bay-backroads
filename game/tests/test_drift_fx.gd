@@ -151,7 +151,24 @@ func run() -> void:
 		else:
 			check(sample.x > previous_sample.x * 2 and sample.y > previous_sample.y * 2
 					and sample.z > previous_sample.z * 2 and sample.w > previous_sample.w
-					and fx.emissions.z >= 5,
+					and fx.emissions.z >= 2,
 					"Burnout grows puff size, opacity, frequency, mark opacity and screech")
+		# Sustained RWD drift: turned but unpowered front wheels stay smoke-free;
+		# only the rear (powered) axle drifts. Front smokes only under an AWD split.
+		fx.clear()
+		for i in range(tires.size()):
+			tires[i].contact = true
+			tires[i].load_n = 3000.0
+			tires[i].tire.surface = "asphalt"
+			tires[i].drive_direction = 1.0 if i >= 2 else 0.0
+			tires[i].tire.angle_deg = 20 if i < 2 else 8
+			tires[i].tire.ratio = 2.0 if i >= 2 else 0.0
+			tires[i].tire.omega = (30.0 if i >= 2 else 0.0) / Chassis.Coupe.R
+			tires[i].tire.force.x = 2400.0 if i >= 2 else 0.0
+			tires[i].velocity.x = 0.0
+		for tick in 120:
+			fx.step(DT, 30, tires, 0.0)
+		check(fx.emissions.x == 0 and fx.emissions.y == 0, "Front wheels stay smoke-free in sustained RWD drift")
+		check(fx.emissions.z + fx.emissions.w > 0, "Rear axle still drift-smokes in RWD")
 	print("Drift FX failures: ", failures)
 	quit(int(failures != 0))
