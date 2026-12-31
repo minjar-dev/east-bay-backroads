@@ -47,3 +47,6 @@ Spec: `docs/m1-one-road.md` (write before coding).
 - CC (Muse): life ops, verification, memory, repo docs/scaffolding.
 - Handoff rule: decisions and artifacts travel between tools via docs/;
   direct code writes do not. Attach context files, don't describe them.
+
+## Godot verification
+Godot 4.5.1 is installed under C:\Program Files\Godot\ but may not be on PATH in every agent shell. Before claiming Godot unavailable, locate the exe there (dir "C:\Program Files\Godot") and invoke it by full path for headless tests. 'Done' requires test output shown.
