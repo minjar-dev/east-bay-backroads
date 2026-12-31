@@ -66,7 +66,16 @@ after excessive yaw on gravel.
 ## Suspension / weight transfer
 Front 1.9 Hz, rear 2.0 Hz; damping ratio .65/.70; ~48/40 kN/m;
 roll 3-5 deg @1g, pitch 2-4 deg braking, squat 1.5-3 deg.
-Validate load transfer dFz = m*a*h/L (~2580 N @1g braking); no duplicates.
+Yaw inertia drops from 2,250 to 2,230 kg·m² around the chassis up axis.
+Validate load transfer dFz = m*a*h/L (~2,580 N at 1 g braking).
+
+## Speed-scaled downforce
+
+Apply 1.1 × speed × max(0, speed − 21) newtons along the chassis down
+axis through the center of mass. The suspension carries the added load
+through the existing wheel contacts and tire curves. The force adds 110 N
+at 25 m/s and 539 N at 35 m/s. The 21 m/s onset keeps low-speed rotation light
+and preserves the difficult end of the slide-recovery spectrum.
 
 ## Engine / throttle / drivetrain / braking
 Throttle exponent 1.2, deadzone .03, open .08 s close .05 s; keyboard
@@ -108,6 +117,37 @@ gains; 10 30-min intrinsic enjoyment. Full text in design session;
 telemetry overlay required (speed, RPM, gear, inputs, sideslip, yaw,
 g, per-wheel slip/load/compression/utilization, surface, timesteps).
 Parameters exposed in config/inspector, tunable without rewriting sim.
+
+## Measurements (handling ease)
+Same Godot 4.5.1 builds at 120 Hz physics, comparing main at `2306f6d`
+with `game/handling-ease`. The dry slalom has eight gates 27 m apart.
+The lateral-grip sweep measures acceleration perpendicular to travel and
+accepts samples within 1 m/s of each target speed.
+
+| Measurement | Main | Handling ease |
+| --- | ---: | ---: |
+| Slalom, first to last | 8.542 s | 8.542 s |
+| Slalom, gates missed | 0 of 8 | 0 of 8 |
+| Slalom, worst gate error | 1.234 m | 1.229 m |
+| Peak lateral grip at 15 m/s target | 0.974 g | 0.975 g |
+| Peak lateral grip at 25 m/s target | 1.021 g | 1.027 g |
+| Peak lateral grip at 35 m/s target | 1.033 g | 1.073 g |
+
+The slalom held its baseline time. High-speed grip rose by 0.040 g at the
+35 m/s target and stayed within the 0.95–1.10 g handling band.
+
+| Entry sideslip | Prompt catches per direction | Main settle | Handling ease settle | Main / handling road use |
+| --- | ---: | ---: | ---: | ---: |
+| 8° | 5/5 | 0.192 s | 0.192 s | 0.423 / 0.428 m |
+| 15° | 5/5 | 0.292 s | 0.292 s | 1.199 / 1.199 m |
+| 25° | 5/5 | 0.458 s | 0.458 s | 2.783 / 2.766 m |
+| 35° | 5/5 | 0.608 s | 0.608 s | 4.324 / 4.329 m |
+| 45° | 5/5 | 0.875 s | 0.867 s | 6.381 / 6.400 m |
+
+The 0.30 s delay still missed all five attempts per direction at 45°.
+At McEwen the cautious, smooth and early-power exits reached 24.562,
+26.000 and 27.944 m/s. Early power spent 29 ticks on the shoulder. The
+0.725 s lift restored a paved line at 24.790 m/s.
 
 ## Priorities
 P0 chassis/contact, suspension/load, nonlinear tires/combined slip,

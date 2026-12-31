@@ -24,6 +24,27 @@ The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120
 
 The [powertrain check](docs/m3-powertrain.md) repeats these exits with gears and boost and keeps 50 ms tire relaxation. A controller playtest is still needed to judge when the driver can feel the need to lift.
 
+### Handling ease · Dec 31, 2026
+
+`game/handling-ease` is based on `2306f6d`. Yaw inertia is 2,230 kg·m²,
+down from 2,250, and aero load ramps in above 21 m/s. The eight-gate
+slalom cleared every gate in 8.542 s on both builds. Worst gate error
+fell from 1.234 to 1.229 m. Peak lateral grip at 15/25/35 m/s rose from
+0.974/1.021/1.033 g to 0.975/1.027/1.073 g.
+
+Prompt recovery caught 5/5 per direction from 8° through 45°. At 35° the
+car settled in 0.608 s with 4.329 m of road use and 8.50° snapback.
+The 0.30 s delay at 45° missed 5/5 per direction. McEwen's cautious,
+smooth and early-power exits reached 24.562, 26.000 and 27.944 m/s.
+Early power spent 29 ticks on the shoulder. A 0.725 s lift stayed paved
+at 24.790 m/s. Both fixtures passed at 30, 60 and 120 render FPS.
+
+All 126 Python tests and 35 headless Godot runs passed, including the
+462-point arcade replay. Worst fixed-chase P95 across six palette/site
+pairs was 7.15 ms against 16.67 ms at 1280×720 on the NVIDIA T500.
+The [handling spec](docs/handling-spec.md) has the baseline comparison.
+A physical controller playtest is still open.
+
 ## Docs / car-specs — light roadster archetype
 
 On `docs/car-specs`, added `docs/cars/light-roadster.md`: a fictional light-roadster archetype inspired by the classic Japanese two-seat roadster (Mazda Miata NA), with sourced real stats (weight, power/torque, gearing, weight distribution, tire sizes, 0–60, braking, dimensions), translated into `docs/handling-spec.md` parameters, burnout/launch character, and interior notes for first-person cam. Sources cited. Branch not merged (James/CC control merges to main).

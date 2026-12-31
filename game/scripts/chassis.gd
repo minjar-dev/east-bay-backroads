@@ -22,6 +22,7 @@ const Powertrain := preload("res://scripts/powertrain.gd")
 @export var powertrain := Powertrain.new()
 @export var drag_n_per_mps2 := .56
 @export var rolling_coefficient := .012
+@export_range(0, 5, 0.05) var downforce_n_per_mps2 := 1.1
 var controls := Controls.new()
 var steering := Steering.new()
 var steer_request := 0.0
@@ -65,7 +66,7 @@ func _ready() -> void:
 	powertrain.reset(-linear_velocity.dot(basis.z) / Coupe.R)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3.ZERO
-	inertia = Vector3(2050, 2250, 600)
+	inertia = Vector3(2050, 2230, 600)
 	can_sleep = false
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
@@ -114,6 +115,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var steer := steering.step(steer_request, keyboard_request, Vector2(local.x,local.z).length(),
 			sideslip_deg, state.angular_velocity.dot(pose.basis.y), state.step)
 	var up := pose.basis.y
+	var speed := Vector2(local.x, local.z).length()
+	# Feed the high-speed load through the suspension and leave low-speed grip
+	# to the tires. The force ramps in continuously above 21 m/s.
+	state.apply_central_force(-up * downforce_n_per_mps2 * speed * maxf(0.0, speed - 21.0))
 	var space := state.get_space_state()
 	if tires_enabled:
 		var speeds := Vector4(wheels[0].tire.omega, wheels[1].tire.omega,
