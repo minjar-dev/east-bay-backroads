@@ -76,6 +76,17 @@ cover Carquinez, the Port Costa approach and McEwen. The worst T500 P95 was
 8.63 ms against a 16.67 ms budget at 1280×720. All 122 Python tests and 23
 headless Godot runs passed, including the full 462-point arcade replay.
 
+### Driving camera views
+
+On `game/camera`, the right stick or right mouse drag looks around in both
+chassis and arcade. Release returns the camera smoothly to its centered view.
+C or R3 cycles Chase, Hood and the left-seat Driver eye placeholder. The
+[four McEwen captures and timings](docs/game-camera.md) show all three views
+and chase orbit. Worst T500 P95 was 5.99 ms against 16.67 ms at 1280×720.
+All 122 Python tests and 24 headless Godot runs passed. The full 462-point
+arcade replay matched the pre-camera trace. A physical-controller camera
+check remains open.
+
 ## Coordinator queue and known issues
 
 ### Integration queue · Dec 30
