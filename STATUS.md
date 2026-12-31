@@ -76,6 +76,16 @@ cover Carquinez, the Port Costa approach and McEwen. The worst T500 P95 was
 8.63 ms against a 16.67 ms budget at 1280×720. All 122 Python tests and 23
 headless Godot runs passed, including the full 462-point arcade replay.
 
+### Smoke and screech under slip
+
+On `fx/smoke-scale`, per-tire contact work scales smoke, tread marks and
+screech. The rear-drive standing launch emitted 0 front and 112 rear puffs.
+The smooth McEwen exit reached peak grip with at most two live puffs.
+[Both captures and timing results](docs/fx-smoke-scale.md) are available.
+Worst P95 was 6.20 ms against 16.67 ms at 1280×720 on the NVIDIA T500.
+All 122 Python tests and 25 headless Godot runs passed, including the full
+462-point arcade replay.
+
 ### Driving camera views
 
 On `game/camera`, the right stick or right mouse drag looks around in both

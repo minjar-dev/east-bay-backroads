@@ -44,7 +44,7 @@ func _physics_process(delta: float) -> void:
 
 func update_feedback(delta: float, speed: float) -> void:
 	camera.advance(delta, _chase_pose(), car.global_position + Vector3.UP * 0.35, car.controls.pad)
-	effects.step(delta, speed, car.wheels)
+	effects.step(delta, speed, car.wheels, car.powertrain.front_share)
 	feedback.step(car.wheels, delta)
 	if "--no-tire-audio" not in OS.get_cmdline_user_args():
 		tire_audio.step(feedback, delta)
