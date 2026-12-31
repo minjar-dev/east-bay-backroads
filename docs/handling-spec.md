@@ -52,6 +52,8 @@ Lateral curve (deg->norm): 0:0, 2:.40, 4:.72, 6:.93, 8:1.0, 10:.98,
 15:.91, 20:.85, 30:.78, 45:.70, 60:.65, 90:.60.
 Longitudinal curve (slip->norm): 0:0, .03:.45, .06:.76, .10:.98,
 .12:1.0, .20:.95, .40:.85, .70:.76, 1.0:.70.
+Dec 31, 2026 · [Launch verification](m3-burnout.md) extends the severe
+longitudinal overspeed curve to .60 at 2.0 slip and above.
 Combined: friction ellipse. Surfaces: dry asphalt 1.0, worn .95,
 paint .90, gravel .83, dirt .79, grass .75; per-wheel transitions.
 Dec 30, 2026 · [Split braking results](m3-offroad.md) supersede .60/.55/.45

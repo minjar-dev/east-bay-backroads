@@ -48,6 +48,20 @@ telemetry sidecars and the 181-sample curve artifact are in
 `docs/art/shots/carquinez/`. James should judge audio and rumble strength on a
 physical controller before merge; this branch must not be merged by Codex.
 
+### Longitudinal slip and launches · Dec 31
+
+On `m3/burnout`, dry standing starts reached 15 m in 5.735 s at 35% trigger,
+2.397 s at full trigger and 2.375 s with modulation. Peak rear slip fell from
+3.040 at full trigger to 0.465 with modulation. Powered tires produce
+screech, smoke and contact-path marks from longitudinal slip. The rear-drive
+fixture spun only the rear tires with zero front drive torque.
+
+The three McEwen exits stayed distinct at 30/60/120 FPS. Worst T500 frame
+time was 7.52 ms P95 against 16.67 ms at 1280×720. All 122 Python tests
+and 19 headless Godot game tests passed. The launch telemetry, screenshots
+and checks are in [M3 longitudinal slip and launches](docs/m3-burnout.md).
+A physical controller and listening pass remains open.
+
 ## Coordinator queue and known issues
 
 ### Integration queue · Dec 30

@@ -22,16 +22,16 @@ func _initialize() -> void:
 	c.throttle = 1
 	var rolling := Vector4.ONE * 20
 	for tick in 60:
-		p.step(c, rolling, DT, 0)
+		p.step(c, rolling, DT, rolling.x)
 	check(p.boost == 0, "No boost below onset")
 	rolling = Vector4.ONE * 34
-	p.step(c, rolling, DT, 0)
+	p.step(c, rolling, DT, rolling.x)
 	var cold := p.drive_nm
 	for tick in 29:
-		p.step(c, rolling, DT, 0)
+		p.step(c, rolling, DT, rolling.x)
 	check(p.boost < 1, "Turbo builds progressively")
 	for tick in 24:
-		p.step(c, rolling, DT, 0)
+		p.step(c, rolling, DT, rolling.x)
 	check(p.boost == 1 and p.drive_nm.x > cold.x, "Full boost by 450 ms")
 	check(absf(p.drive_nm.x - 1125.2) < 1 and absf(p.drive_nm.z - 1687.8) < 1,
 			"508 Nm in first, final drive, losses and 40/60 split")
@@ -67,12 +67,12 @@ func _initialize() -> void:
 		p.step(c, Vector4.ONE * 100, DT, 100)
 	check(p.gear == 4 and absf(p.rpm - 3807) < 2, "Sequential downshift")
 	c.brake = 1
-	p.step(c, rolling, DT, 0)
+	p.step(c, rolling, DT, rolling.x)
 	check(p.drive_nm == Vector4.ZERO, "Brake overrides throttle")
 	check(is_equal_approx(p.brake_nm.x / (p.brake_nm.x+p.brake_nm.z), .65), "Service bias")
 	c.brake = 0
 	c.handbrake = true
-	p.step(c, rolling, DT, 0)
+	p.step(c, rolling, DT, rolling.x)
 	check(p.brake_nm.x == 0 and p.brake_nm.z > 0, "Rear handbrake")
 	p.reset(0)
 	check(p.rpm == 900 and p.gear == 1 and p.boost == 0 and p.drive_nm == Vector4.ZERO,

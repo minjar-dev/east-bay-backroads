@@ -38,6 +38,9 @@ func _physics_process(delta: float) -> void:
 	car.controls.sample(speed, delta)
 	car.keyboard_request = car.controls.keyboard
 	car.steer_request = car.controls.steer
+	update_feedback(delta, speed)
+
+func update_feedback(delta: float, speed: float) -> void:
 	var forward := -car.global_basis.z
 	forward.y = 0
 	if forward.length_squared() > 0.001:

@@ -15,8 +15,10 @@ func step(wheels: Array, dt: float) -> void:
 	var rear_angle := 0.0
 	var signed_rear := 0.0
 	var valid_slide := false
+	var drive_slip := 0.0
 	for i in wheels.size():
 		var w = wheels[i]
+		drive_slip = maxf(drive_slip, w.powered_slip())
 		if i >= 2:
 			driven_use = maxf(driven_use, w.tire.utilization)
 			if absf(w.tire.angle_deg) > rear_angle:
@@ -31,7 +33,8 @@ func step(wheels: Array, dt: float) -> void:
 	var attack := 1.0 - exp(-dt * 18.0)
 	var release := 1.0 - exp(-dt * 9.0)
 	scrub = lerpf(scrub, load_warning * (1.0 - .55 * slide), attack if load_warning > scrub else release)
-	squeal = lerpf(squeal, slide, attack if slide > squeal else release)
+	var squeal_target := maxf(slide, smoothstep(.12, .55, drive_slip))
+	squeal = lerpf(squeal, squeal_target, attack if squeal_target > squeal else release)
 	smoke = lerpf(smoke, smoke_target, attack if smoke_target > smoke else release)
 	low_motor = lerpf(.08, .16, clampf((driven_use - .90) / .10, 0, 1)) * slide
 	low_motor = maxf(low_motor, lerpf(.14, .28, smoke) * smoke)

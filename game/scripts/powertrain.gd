@@ -13,7 +13,10 @@ const RPM_PER_RAD := 60.0 / TAU
 @export var idle := 900.0
 @export var redline := 7200.0
 @export var launch_rpm := 1400.0
+@export var full_throttle_launch_rpm := 3500.0
+@export var launch_fade_mps := Vector2(3.0, 9.0)
 @export var clutch_s := .55
+@export var launch_clutch_s := 1.12
 @export var boost_range := Vector2(2800,3800)
 @export_range(.25,.45,.01) var spool_s := .32
 @export_range(0,1) var turbo_share := .32
@@ -84,7 +87,9 @@ func _bias(left: float, right: float, lock: float) -> float:
 func _split(total: float, wheels: Vector4) -> Vector4:
 	var front := .5 * (wheels.x + wheels.y)
 	var rear := .5 * (wheels.z + wheels.w)
-	var f := total * front_share + absf(total) * _bias(front, rear, center_lock)
+	var f := total * front_share
+	if front_share > 0 and front_share < 1:
+		f += absf(total) * _bias(front, rear, center_lock)
 	var r := total - f
 	var coast := int(total * (front + rear) < 0)
 	var fl := f * .5 + absf(f) * _bias(wheels.x, wheels.y, front_lock[coast])
@@ -95,7 +100,14 @@ func step(c: Controls, wheels: Vector4, dt: float, road_omega: float) -> void:
 	_brake(c)
 	drive_nm = Vector4.ZERO
 	var throttle := absf(c.drive()) if c.brake == 0 else 0.0
-	_omega = .25 * (wheels.x + wheels.y + wheels.z + wheels.w)
+	var front := .5 * (wheels.x + wheels.y)
+	var rear := .5 * (wheels.z + wheels.w)
+	if front_share <= 0:
+		_omega = rear
+	elif front_share >= 1:
+		_omega = front
+	else:
+		_omega = .5 * (front + rear)
 	_select_gear(c.reverse, throttle, road_omega)
 	var coupled := shaft_rpm(_omega,gear)
 	var target := clampf(coupled, idle, redline)
@@ -103,7 +115,10 @@ func step(c: Controls, wheels: Vector4, dt: float, road_omega: float) -> void:
 		rpm = lerpf(rpm, target, minf(dt/shift_left,1))
 		shift_left = maxf(0, shift_left-dt)
 		return
-	var crank := _engine(throttle, coupled, target, dt)
+	var takeoff := 0.0
+	if gear == 1 and not c.reverse:
+		takeoff = 1.0 - smoothstep(launch_fade_mps.x, launch_fade_mps.y, absf(road_omega) * Tire.R)
+	var crank := _engine(throttle, coupled, target, dt, takeoff)
 	if c.brake > 0 or (coupled >= redline and throttle > 0):
 		return
 	if c.reverse:
@@ -130,13 +145,15 @@ func _select_gear(reverse: bool, throttle: float, road_omega: float) -> void:
 		elif gear > 1 and shaft_rpm(road_omega,gear) < 3000:
 			shift(-1)
 
-func _engine(throttle: float, coupled: float, target: float, dt: float) -> float:
+func _engine(throttle: float, coupled: float, target: float, dt: float, takeoff: float) -> float:
 	# Automatic clutch slips at launch and disengages near rest on lift.
-	rpm = maxf(target, lerpf(idle, launch_rpm, throttle)) if gear == 1 else target
+	var launch_ceiling := lerpf(launch_rpm, full_throttle_launch_rpm, takeoff)
+	rpm = maxf(target, lerpf(idle, launch_ceiling, throttle)) if gear == 1 else target
 	if coupled >= launch_rpm:
 		clutch = 1.0
 	else:
-		clutch = move_toward(clutch, 1.0 if throttle > 0 else 0.0, dt/clutch_s)
+		var engagement_s := lerpf(clutch_s, launch_clutch_s, takeoff) if throttle > 0 else clutch_s
+		clutch = move_toward(clutch, 1.0 if throttle > 0 else 0.0, dt / engagement_s)
 	var available := smoothstep(boost_range.x, boost_range.y, rpm)
 	var request := throttle * available
 	boost = move_toward(boost, request, dt / (spool_s if request > boost else .12))

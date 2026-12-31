@@ -80,5 +80,46 @@ func run() -> void:
 	fx.step(DT, 30, tires)
 	fx.clear()
 	check(fx.puff_count == 0 and fx.mark_count == 0 and camera.fov == 60 and not fx.lines.visible, "reset")
+	# Longitudinal overspeed can smoke at walking speed with zero slip angle.
+	fx.clear()
+	for w in tires:
+		w.tire.angle_deg = 0
+		w.tire.ratio = .65
+		w.tire.omega = 8.0 / Chassis.Coupe.R
+		w.velocity.x = 1
+	var feedback := preload("res://scripts/traction_feedback.gd").new()
+	for tick in 30:
+		fx.step(DT, 1, tires)
+		feedback.step(tires, DT)
+	check(fx.puff_count == 0 and feedback.squeal == 0, "Unpowered wheel overspeed is quiet")
+	var front := tires[0]
+	front.drive_direction = 1
+	front.tire.surface = "gravel"
+	for tick in 30:
+		fx.step(DT, 1, tires)
+		feedback.step(tires, DT)
+	check(fx.puff_count == 0 and feedback.squeal == 0, "No burnout cues on gravel")
+	front.tire.surface = "asphalt"
+	front.tire.ratio = -.65
+	for tick in 30:
+		fx.step(DT, 1, tires)
+		feedback.step(tires, DT)
+	check(fx.puff_count == 0 and feedback.squeal == 0, "A slowing tread is not a burnout")
+	front.tire.ratio = .65
+	front.tire.omega = (1.0 + .65 * 1.5) / Chassis.Coupe.R
+	for tick in 30:
+		fx.step(DT, 1, tires)
+		feedback.step(tires, DT)
+	check(fx.puff_count > 0 and fx.mark_count == 0 and feedback.squeal > .5,
+			"One powered tire screeches at zero contact movement during a torque cut")
+	front.point.z -= .4
+	fx.step(DT, 1, tires)
+	check(fx.mark_count == 1 and not fx.lines.visible, "One powered front contact lays one mark")
+	front.tire.ratio = .12
+	for tick in 60:
+		fx.step(DT, 1, tires)
+		feedback.step(tires, DT)
+	check(fx.puff_count == 0 and fx.mark_count == 1 and feedback.squeal < .05,
+			"Hook-up stops burnout cues and leaves the track")
 	print("Drift FX failures: ", failures)
 	quit(int(failures != 0))

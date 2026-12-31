@@ -36,6 +36,7 @@ class Wheel:
 	var tire := Tire.new()
 	var surface := "air"
 	var velocity := Vector2.ZERO
+	var drive_direction := 0.0
 	var mount: Vector3
 	var contact := false
 	var point := Vector3.ZERO
@@ -47,6 +48,14 @@ class Wheel:
 	var damper: float
 	var sag: float
 	var ray: PhysicsRayQueryParameters3D
+
+	func on_pavement() -> bool:
+		return contact and load_n > 0 and tire.surface in ["asphalt", "worn", "paint"]
+
+	func powered_slip() -> float:
+		if not on_pavement() or drive_direction * tire.omega <= 0:
+			return 0.0
+		return maxf(0, tire.ratio * drive_direction)
 
 var wheels: Array[Wheel] = []
 var model := Coupe.new()
@@ -143,6 +152,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var kf := wheels[0].spring
 	var kr := wheels[2].spring
 	var coupling := pitch_compliance * kf * kr / (kf + kr) * pitch_delta if supported else 0.0
+	var drive_direction := signf(controls.drive()) if controls.brake == 0 else 0.0
 	for i in 4:
 		var w := wheels[i]
 		if w.contact:
@@ -152,6 +162,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		hub.position.y = Coupe.R + w.compression - w.sag
 		hub.rotation.y = steer if i < 2 else 0.0
 		if tires_enabled:
+			var driven := powertrain.front_share > 0 if i < 2 else powertrain.front_share < 1
+			# Keep identifying powered overspeed while the rev limiter cuts torque.
+			w.drive_direction = drive_direction if driven else 0.0
 			w.tire.drive_nm = powertrain.drive_nm[i]
 			var rolling := rolling_coefficient + float(Tire.EXTRA_ROLLING.get(w.surface, 0.0))
 			w.tire.brake_nm = powertrain.brake_nm[i] + rolling * w.load_n * Coupe.R
@@ -226,6 +239,7 @@ func reset_motion() -> void:
 	controls = Controls.new()
 	steering = Steering.new()
 	for w in wheels:
+		w.drive_direction = 0
 		w.tire.drive_nm = 0
 		w.tire.brake_nm = 0
 		w.tire.abs_slip = 0

@@ -27,17 +27,19 @@ var base_fov: float
 var lines := SpeedLines.new()
 var enabled := "--no-drift-fx" not in OS.get_cmdline_user_args()
 var intensity := 0.0
-var previous := [Vector3.INF, Vector3.INF]
-var cooldown := [0.0, 0.0]
+var previous := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
+var cooldown := [0.0, 0.0, 0.0, 0.0]
 var puffs: Array[Sprite3D] = []
 var puff_count := 0
 var next_puff := 0
 var ages := PackedFloat32Array()
+var puff_density := PackedFloat32Array()
 var speeds := PackedVector3Array()
 var marks := MultiMesh.new()
 var mark_count := 0
 var next_mark := 0
 var expires := PackedFloat64Array()
+var mark_alpha := PackedFloat32Array()
 var elapsed := 0.0
 
 func setup(cam: Camera3D) -> void:
@@ -56,6 +58,7 @@ func _build_trails() -> void:
 	ages.resize(PUFFS)
 	ages.fill(LIFE + 1)
 	speeds.resize(PUFFS)
+	puff_density.resize(PUFFS)
 	for i in PUFFS:
 		var puff := Sprite3D.new()
 		puff.texture = preload("res://assets/materials/drift-puff.svg")
@@ -80,6 +83,7 @@ func _build_trails() -> void:
 	marks.instance_count = MARKS
 	marks.visible_instance_count = 0
 	expires.resize(MARKS)
+	mark_alpha.resize(MARKS)
 	var trails := MultiMeshInstance3D.new()
 	trails.multimesh = marks
 	trails.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -105,26 +109,29 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = []) -> void:
 	elapsed += dt
 	if puff_count or mark_count:
 		_age_trails(dt)
-	for side in 2:
-		var w := wheels[side + 2]
-		var smoke_intensity := smoothstep(10.0, 30.0, absf(w.tire.angle_deg))
-		if forward < 6 or not w.contact or w.load_n <= 0 or smoke_intensity <= 0 \
-				or w.tire.surface not in ["asphalt", "worn", "paint"]:
-			previous[side] = Vector3.INF
-			cooldown[side] = 0.0
+	for i in wheels.size():
+		var w := wheels[i]
+		var lateral := 0.0
+		if i >= 2 and forward >= 6 and w.on_pavement():
+			lateral = smoothstep(10.0, 30.0, absf(w.tire.angle_deg))
+		var longitudinal := smoothstep(.20, .75, w.powered_slip())
+		var density := maxf(lateral, longitudinal)
+		if density <= 0:
+			previous[i] = Vector3.INF
+			cooldown[i] = 0.0
 			continue
 		var point := w.point + .018 * w.normal
-		var last: Vector3 = previous[side]
+		var last: Vector3 = previous[i]
 		if not last.is_finite() or point.distance_to(last) > 1.5:
-			previous[side] = point
+			previous[i] = point
 		elif point.distance_to(last) >= .32:
-			_mark(last, point, w.normal, smoke_intensity)
-			previous[side] = point
-		cooldown[side] -= dt
-		if cooldown[side] <= 0:
-			var outward := camera.global_basis.x * (side * 2 - 1)
-			_emit(point, outward, w.normal, forward, smoke_intensity)
-			cooldown[side] = lerpf(.075, .024, smoke_intensity)
+			_mark(last, point, w.normal, density)
+			previous[i] = point
+		cooldown[i] -= dt
+		if cooldown[i] <= 0:
+			var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
+			_emit(point, outward, w.normal, forward, density)
+			cooldown[i] = lerpf(.075, .024, density)
 
 func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, density := 1.0) -> void:
 	var i := next_puff
@@ -133,6 +140,7 @@ func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, de
 	if not puff.visible:
 		puff_count += 1
 	ages[i] = 0
+	puff_density[i] = density
 	# Carry a little momentum so billows overlap at highway speed.
 	speeds[i] = outward * (2.7 + .5 * sin(i * 4.0)) + normal * 1.3 \
 			- camera.global_basis.z.slide(normal).normalized() * forward * .46
@@ -165,14 +173,14 @@ func _age_trails(dt: float) -> void:
 			continue
 		puff.position += speeds[i] * dt
 		var width := .38 + (1.35 + .28 * cos(i * 5.0)) * ease(ages[i] / LIFE, .45)
-		puff.pixel_size = width / puff.texture.get_width()
-		puff.modulate.a = 1.0 - smoothstep(.17, LIFE, ages[i])
+		puff.pixel_size = width * lerpf(.65, 1.0, puff_density[i]) / puff.texture.get_width()
+		puff.modulate.a = lerpf(.28, 1.0, puff_density[i]) * (1.0 - smoothstep(.17, LIFE, ages[i]))
 	if mark_count:
 		for i in marks.visible_instance_count:
 			var left := expires[i] - elapsed
 			if expires[i] == 0 or left > .6:
 				continue
-			marks.set_instance_color(i, Color(1, 1, 1, .88 * smoothstep(0, .6, left)))
+			marks.set_instance_color(i, Color(1, 1, 1, mark_alpha[i] * smoothstep(0, .6, left)))
 			if left <= 0:
 				mark_count -= 1
 				expires[i] = 0
