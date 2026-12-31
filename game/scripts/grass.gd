@@ -16,16 +16,12 @@ extends Node3D
 
 const BLADE_LEN: float = 0.55
 const BLADES_PER_TUFT: int = 12
+const ArcadeCar := preload("res://scripts/car.gd")
 
 var multimesh: MultiMesh
 var batch: MultiMeshInstance3D
 var material: ShaderMaterial
-var camera: Node3D
 var built: bool = false
-
-func _ready() -> void:
-	# Defer so ../car (spawned by main.gd) exists before we read its centerline.
-	call_deferred("_build")
 
 func set_last_light(value: bool) -> void:
 	last_light = value
@@ -33,17 +29,11 @@ func set_last_light(value: bool) -> void:
 		material.set_shader_parameter("last_light", last_light)
 		material.set_shader_parameter("grass_color", _grass_color())
 
-func _build() -> void:
+func build(car: ArcadeCar) -> void:
 	if built:
 		return
-	var car := get_node_or_null("../car")
-	if car == null:
-		push_warning("grass.gd: no ../car; deferring build")
-		call_deferred("_build")
-		return
-	var centerline: Array[Vector3] = car.centerline
-	var half_width: float = float(car.road_half_width)
-	camera = get_node_or_null("../car/camera_pivot/chase_camera")
+	var centerline := car.centerline
+	var half_width := car.road_half_width
 	if centerline.size() < 2:
 		push_warning("grass.gd: centreline empty")
 		return
@@ -79,7 +69,7 @@ func _build() -> void:
 			side = -side
 		var lateral: float = half_width + rng.randf_range(edge_near, edge_far)
 		var p: Vector3 = base + side * lateral
-		var height: float = _sample_terrain_height(car, p.x, p.z)
+		var height := car.sample_terrain_height(p.x, p.z)
 		var transform: Transform3D = Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(p.x, height, p.z))
 		multimesh.set_instance_transform(i, transform)
 
@@ -90,17 +80,12 @@ func _build() -> void:
 	batch.visibility_range_end = 2600.0  # Match Gold fog end; shader alpha-fades first.
 	add_child(batch)
 	built = true
-	set_process(true)
 	print("Grass: ", instance_count, " tufts along corridor")
 
 func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
 	if material != null and camera != null:
 		material.set_shader_parameter("camera_position", camera.global_position)
-
-func _sample_terrain_height(car: Node, x: float, z: float) -> float:
-	if car.has_method("sample_terrain_height"):
-		return float(car.sample_terrain_height(x, z))
-	return 0.0
 
 func _grass_color() -> Color:
 	return Color("604054") if last_light else Color("eba347")  # Gold / Last Light grass

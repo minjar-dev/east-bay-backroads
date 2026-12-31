@@ -70,6 +70,11 @@ func check_view(arcade: bool, dusk: bool) -> void:
 	check(is_equal_approx(env.fog_sky_affect, 0.0 if dusk else 1.0), "Fog")
 	check(world.get_node("sun").light_color.is_equal_approx(Color("ff936e") if dusk else world.SUN_COLOR), "Sun")
 	check(world.get_node("Roadside").material.get_shader_parameter("last_light") == dusk, "Roadside")
+	var grass := world.get_node_or_null("Grass")
+	if grass != null and grass.built:
+		check(grass.material.get_shader_parameter("last_light") == dusk, "Grass palette")
+		var eye: Vector3 = grass.material.get_shader_parameter("camera_position")
+		check(eye.distance_to(root.get_camera_3d().global_position) < 0.10, "Grass follows the active chase camera")
 	for group in ["terrain", "road"]:
 		var mesh := world.get_node(group).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var param := "grass_color" if group == "terrain" else "base_color"
@@ -97,6 +102,9 @@ func run() -> void:
 		quit(1)
 		return
 	check_chase_pose()
+	var grass := world.get_node_or_null("Grass")
+	check(grass != null and grass.built, "Grass must build before the launch car can change")
+	var grass_instances: MultiMesh = grass.multimesh if grass != null else null
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		check_chase_pose()
@@ -121,6 +129,7 @@ func run() -> void:
 	check(world.get_node("car") == second, "F4 replaced second car")
 	await tap(KEY_F3)
 	check_view(arcade, dusk)
+	check(grass_instances != null and grass.multimesh == grass_instances, "F3 rebuilt Grass")
 	check(count > 0 and world.find_children("*", "StaticBody3D", true, false).size() == count, "Collision duplication")
 	# Exercise the live camera after both mode and palette round trips.
 	var active := world.get_node("car")

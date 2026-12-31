@@ -22,6 +22,7 @@ func _ready() -> void:
 	_build_ground()
 	_load_road()
 	_spawn_car()
+	$Grass.build($car)
 	_add_environment()
 	if show_roadside:
 		var roadside := preload("res://scripts/roadside.gd").new()
@@ -147,16 +148,7 @@ func _apply_palette() -> void:
 	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
 	if has_node("Roadside"):
 		$Roadside.material.set_shader_parameter("last_light", last_light)
-	var grass: Node = null
-	if has_node("Grass"):
-		grass = $Grass
-	else:
-		for child in get_children():
-			if child.name.find("Grass") >= 0:
-				grass = child
-				break
-	if grass != null:
-		grass.set_last_light(last_light)
+	$Grass.set_last_light(last_light)
 
 func _update_status() -> void:
 	var arcade := $car is ArcadeCar
