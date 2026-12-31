@@ -271,3 +271,45 @@ emits an ObjectDB leak warning at shutdown.
 | Carquinez 45 | 5.69 / 7.41 ms | 5.65 / 7.33 ms |
 | Port Costa 329 | 3.77 / 4.98 ms | 3.65 / 5.05 ms |
 | McEwen 350 | 5.08 / 6.26 ms | 4.96 / 6.73 ms |
+
+## Shoulder v4 acceptance
+
+The render mesh joins the imported asphalt edge on both sides at every route
+station. It widens with the drop from the asphalt, follows the rendered terrain
+through the feather, and overlaps the terrain at its outer edge. Rows split at terrain triangle edges through the feather so the outer rim cannot bridge a crease. Both road ends have gravel runouts tapering down to the terrain. The gravel
+opacity holds at the asphalt seam and falls through the terrain overlap. The
+contact apron remains 1.25 m wide.
+
+The route audit checks every mesh row for a terrain intersection within 5 cm at
+the outer edge, checks the midpoint of each outer span for overlap, and checks every imported asphalt vertex for a matching apron vertex.
+Capture the three largest geographically separated asphalt-to-terrain drops
+in California Gold and Last Light at 1280×720 with VSync off. Each capture
+must meet the 16.67 ms P95 budget.
+
+### Shoulder v4 measurements · Dec 31, 2026
+
+Godot 4.5.1 built a 7.342 km visual apron with 213,704 vertices and
+379,840 triangles. The audit matched all 924 asphalt-edge vertices.
+The 23,706 outer vertices sat 0.0300 m inside the terrain. The smallest
+overlap at an outer-span midpoint was 0.0299 m. Both terminal runouts
+passed the terrain check with 25 buried base vertices each.
+
+The real-route pipeline rebuilt 7.322 km of centerline from 462 points
+(23.0–201.6 m elevation). The road mesh has 924 vertices and 922 triangles.
+The 7.5 m terrain grid has 353,082 vertices and 703,752 triangles, at
+elevations from −38.0 to 273.9 m.
+
+The mesh audit and captures use the terrain freshly built by the README pipeline. The cached checkout terrain differs by up to 8.02 cm and passed the same route-wide overlap audit, all 126 Python tests and 34 Godot runs including the 462-point arcade replay. The regenerated terrain passed the contact, gravel pull and McEwen exit checks, with a 9.4 mm maximum wheel step against 20 mm.
+
+Measured 600 fixed-chase frames per palette and site after 45 warm-up
+frames, at 1280×720 with VSync off on the NVIDIA T500. The Crockett images
+use a matched profile view to show how the end of the asphalt meets the
+ground. Worst fixed-chase P95 was 6.11 ms against 16.67 ms.
+
+| Site | Chainage | Asphalt-to-terrain drop | California Gold median / P95 | Last Light median / P95 |
+| --- | ---: | ---: | ---: | ---: |
+| Port Costa approach (324) | 3,415.8 m | 3.170 m | [5.09 / 6.05 ms](art/shots/carquinez/shoulder-v4-port-costa-drop-gold.jpg) | [4.88 / 6.02 ms](art/shots/carquinez/shoulder-v4-port-costa-drop-last-light.jpg) |
+| Crockett start (0) | 0.0 m | 2.341 m | [4.26 / 5.17 ms](art/shots/carquinez/shoulder-v4-crockett-start-gold.jpg) | [4.28 / 5.09 ms](art/shots/carquinez/shoulder-v4-crockett-start-last-light.jpg) |
+| Carquinez descent (304) | 3,211.5 m | 2.197 m | [5.24 / 6.11 ms](art/shots/carquinez/shoulder-v4-carquinez-drop-gold.jpg) | [5.09 / 6.05 ms](art/shots/carquinez/shoulder-v4-carquinez-drop-last-light.jpg) |
+
+Reproduce with `godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_shoulder.gd`.

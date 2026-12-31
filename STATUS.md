@@ -261,3 +261,19 @@ Godot headless runs (test_gravel_shoulder, test_wheel_height, captures at
 Carquinez 45 / Port Costa 329 / McEwen 350 in Gold and Last Light, P95 under
 16.67 ms) are pending on the NVIDIA T500 — Codex verifies after the branch
 lands; capture table in `docs/world-shoulder.md` to fill then.
+
+### Shoulder v4 · Dec 31, 2026
+
+`world/shoulder-4` is based on `2306f6d`. A variable-width gravel apron
+joins all 924 asphalt-edge vertices and follows the terrain through the
+grass feather. The audit measured 0.0300 m of overlap at 23,706 outer
+vertices and at least 0.0299 m between them. Both road ends have graded
+gravel runouts. The largest measured drop from asphalt to existing terrain
+was 3.170 m at station 324 on regenerated terrain.
+
+The 1.25 m wheel-contact apron passed with a 9.4 mm maximum height step
+against the 20 mm limit. The [six matched screenshots and timings](docs/world-shoulder.md#shoulder-v4-measurements--dec-31-2026)
+cover the three largest separated drops in California Gold and Last Light.
+Worst fixed-chase P95 was 6.11 ms against 16.67 ms at 1280×720 on the
+NVIDIA T500. All 126 Python tests and 34 headless Godot runs passed,
+including the full 462-point arcade replay.

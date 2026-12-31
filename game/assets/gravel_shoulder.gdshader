@@ -27,11 +27,14 @@ void fragment() {
 	vec3 gravel_color = last_light ? dusk_gravel.rgb : gold_gravel.rgb;
 	ALBEDO = gravel_color * tone;
 
-	// Soft inner blend at the asphalt edge plus a noisy, worn outer edge so the
-	// apron reads as gravel rather than a hard stripe.
-	float inner_blend = smoothstep(0.0, 0.10, UV.y);
-	float edge = UV.y + 0.10 * grain(vec2(ground.x * 0.5, ground.y * 0.5 + 100.0)) * detail;
-	float outer_blend = 1.0 - smoothstep(0.50, 1.0, edge);
+	// Keep the asphalt seam covered and break up the gravel edge where the
+	// apron follows the terrain. Feather toward grass and the route ends.
+	float edge = UV.y + (grain(floor(ground * 1.8)) - 0.5) * 0.12 * detail;
+	float outer_blend = 1.0 - smoothstep(0.48, 0.94, edge);
 	float end_distance = min(UV.x, route_length - UV.x);
-	ALPHA = inner_blend * outer_blend * smoothstep(0.0, 5.0, end_distance);
+	float end_blend = smoothstep(0.0, 5.0, end_distance);
+	ALPHA = outer_blend * mix(1.0, end_blend, smoothstep(0.25, 0.65, UV.y));
+	if (UV.y < 0.0) {
+		ALPHA = 1.0 - smoothstep(0.48, 0.94, -UV.y);
+	}
 }

@@ -153,7 +153,7 @@ func _update_visuals(delta := 0.0) -> void:
 		coupe.fit_to_road(road_height_offset, sample_ground_height)
 	chase_camera.advance(delta, _chase_pose(), global_position + Vector3.UP, controls.pad)
 
-func sample_terrain_height(x: float, z: float, constrain_contact := false) -> float:
+func sample_terrain_height(x: float, z: float, constrain_contact := false, face_tolerance := 0.02) -> float:
 	if heights.is_empty():
 		return 0.0
 	# Grid rows run south, opposite the local Z axis.
@@ -176,7 +176,7 @@ func sample_terrain_height(x: float, z: float, constrain_contact := false) -> fl
 	var face := nw + u * (ne - nw) + v * (sw - nw)
 	if u + v > 1.0:
 		face = se + (1.0 - u) * (sw - se) + (1.0 - v) * (ne - se)
-	return clampf(y, face - 0.02, face + 0.02)
+	return clampf(y, face - face_tolerance, face + face_tolerance)
 
 func sample_ground_height(x: float, z: float) -> float:
 	var point := Vector2(x, z)
