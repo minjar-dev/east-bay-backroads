@@ -3,6 +3,8 @@ extends Node3D
 const Model = preload("res://scripts/roadside_mesh.gd")
 const TILE := 192.0
 const JUNCTION := Vector2(-122.1921987, 38.0411522)
+# Must match gravel_shoulder.WIDTH: apron half-width beyond the asphalt edge.
+const APRON_WIDTH := 1.25
 var batches := {}
 var material := ShaderMaterial.new()
 var grass_material: ShaderMaterial
@@ -49,6 +51,7 @@ func generate(car: CharacterBody3D) -> void:
 		push_warning("McEwen junction missing, omitting fence")
 	barriers(car.centerline, car.road_half_width, height, junction)
 	scatter(car.centerline, height)
+	edge_scatter(car.centerline, car.road_half_width, height)
 
 func upload(cel: bool) -> void:
 	material.shader = preload("res://assets/roadside.gdshader")
@@ -195,6 +198,42 @@ func scatter(path: Array[Vector3], height: Callable) -> void:
 						var scale_by := candidate_size(q, false, height, cells[tile], reach, patch_rng)
 						if scale_by > 0:
 							plant(q, false, height, scale_by, patch_rng)
+
+func edge_scatter(path: Array[Vector3], half_width: float, height: Callable) -> void:
+	# Sparse gravel rocks along the apron's feathered outer edge, tapering to
+	# nothing at either route end. Kept off the pavement; grass on the edge
+	# comes from the grass.gd corridor scatter.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 914
+	var lateral := half_width + APRON_WIDTH
+	var distances := PackedFloat32Array([0.0])
+	for i in range(1, path.size()):
+		distances.append(distances[i - 1] + path[i - 1].distance_to(path[i]))
+	var total_length := distances[-1]
+	for sign_side: int in [-1, 1]:
+		for i in range(1, path.size()):
+			var a := path[i - 1]
+			var b := path[i]
+			var length := a.distance_to(b)
+			if length == 0:
+				continue
+			var tangent := (b - a).normalized()
+			var side := tangent.cross(Vector3.UP).normalized() * sign_side
+			var steps := maxi(1, ceili(length / 2.0))
+			for j in steps:
+				var t := float(j) / steps
+				var station := distances[i - 1] + length * t
+				var to_end := minf(station, total_length - station)
+				var end_taper := clampf(to_end / 30.0, 0.0, 1.0)
+				if end_taper <= 0.0 or rng.randf() > end_taper * 0.35:
+					continue
+				var p := a.lerp(b, t) + side * lateral
+				p += side * rng.randf_range(-0.6, 0.6)
+				p += tangent * rng.randf_range(-0.5, 0.5)
+				if not clears_pavement(p, path, half_width):
+					continue
+				p.y = float(height.call(p.x, p.z)) + 0.02
+				place("Gravel", p, Vector3.ONE * rng.randf_range(0.7, 1.1), rng.randf() * TAU)
 
 func candidate_size(p: Vector2, oak: bool, height: Callable, segments: Array, reach: float, rng: RandomNumberGenerator) -> float:
 	var h := float(height.call(p.x, p.y))

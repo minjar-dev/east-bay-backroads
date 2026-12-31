@@ -142,3 +142,132 @@ In the two-second coast check, one rear wheel on gravel peaked at 2.13°
 of yaw and lost 1.405 m/s. On asphalt, yaw was 0.00° and speed loss was
 0.976 m/s. With both rear wheels on gravel, yaw was 0.00° and speed loss
 was 1.844 m/s.
+
+## Shoulder v3 — continuous wheel contact across the edge (branch world/shoulder-3)
+
+The v3 apron keeps the 1.25 m geometry on each side of the asphalt but fixes
+the sharp transition where the apron mesh floated above the contact surface:
+
+- **Terrain**: `tools/build_terrain.py` now carves the apron band (road
+  half-width + apron width = 4.75 m) to road height exactly (new
+  `--apron-offset-m 0.0`, new `--apron-m 1.25`). The −0.05 m shelf and cosine
+  blend to natural terrain resume outside the band, out to the 30 m corridor.
+- **Mesh**: `game/scripts/gravel_shoulder.gd` widens the height blend across
+  the full apron width (`smoothstep(0, 1, across)`) and feathers the clearance
+  to zero at the outer edge, so the apron sits at terrain height there.
+- **Edge scatter**: `game/scripts/roadside.gd` places sparse gravel rocks
+  (`roadside_mesh.gd` "Gravel" part) along the feathered outer edge, with
+  density tapering to zero at both route ends. Grass tufts at the edge come
+  from the existing `grass.gd` corridor scatter. The apron remains visual-only
+  and adds no collision.
+- **Continuity**: the target is continuous wheel contact height from asphalt
+  across the apron. The collision test still exceeds the step limit below.
+
+### Acceptance
+
+- Terrain height within the apron band matches road height within ~0.02 m at
+  first/middle/last route stations (real-data test in
+  `tools/tests/test_build_terrain.py`, `ApronCarvingTests`).
+- Wheel contact height step across the apron band ≤ 0.02 m at first/middle/last
+  stations (see `game/tests/test_wheel_height.gd`).
+- Apron still adds no collision; F4 still updates both gravel and grass
+  materials (`test_gravel_shoulder.gd`).
+- Check that gravel rocks show along the feathered outer edge and taper
+  toward both route ends.
+- Capture matched 1280×720 chassis chase views at Carquinez 45, the Port Costa
+  approach and McEwen 350 in California Gold and Last Light; fixed chase P95
+  under the 16.67 ms budget with VSync off, 45 warmup frames and 600 measured
+  frames.
+
+| Location | Palette | Median | P95 | Screenshot |
+| --- | --- | ---: | ---: | --- |
+| Carquinez 45 | California Gold | 5.54 ms | 6.78 ms | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-gold.jpg) |
+| Carquinez 45 | Last Light | 5.54 ms | 6.85 ms | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-last-light.jpg) |
+| Port Costa 329 | California Gold | 3.60 ms | 4.83 ms | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-gold.jpg) |
+| Port Costa 329 | Last Light | 3.65 ms | 4.85 ms | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-last-light.jpg) |
+| McEwen 350 | California Gold | 5.13 ms | 6.02 ms | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-gold.jpg) |
+| McEwen 350 | Last Light | 4.77 ms | 5.89 ms | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-last-light.jpg) |
+
+Reproduce the captures after importing the M1 assets.
+
+```powershell
+godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_shoulder.gd
+godot --headless --path game --script tests/test_gravel_shoulder.gd
+godot --headless --path game --script tests/test_wheel_height.gd
+godot --headless --path game --script tests/test_tire.gd
+godot --headless --path game --script tests/test_gravel_apron.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_gravel_pull.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_offroad.gd
+```
+
+### Verification (2026-12-31)
+
+Merged main at `e4558ad` before testing. Python passed all 126 tests,
+including the real-route apron carving checks. Godot 4.5.1 passed 24 of
+26 headless scripts. `test_offroad` passed. Asphalt, front-right gravel,
+right-pair gravel, all-gravel and all-grass stops measured 34.77, 37.24,
+38.55, 41.32 and 45.44 m, respectively. Right-pair gravel peak braking
+yaw was 10.66° (limit 15°).
+
+`test_wheel_height` measured steps of 0.1461 m at station 231 and
+0.1949 m at station 461, both at the 3.50 m asphalt edge. The worst
+step exceeds the 0.02 m limit, so wheel-contact continuity fails
+acceptance. `test_burnout` also failed its output-count assertion with
+0 front and 6 rear smoke emissions. The same failure and counts
+reproduced on main at `e4558ad`.
+
+The terrain rebuilt from the cached SRTM tile with a 1.25 m apron and
+zero apron offset. It had 353,082 vertices and 703,752 triangles, with
+elevations from −38.0 m to 273.9 m. The 7.342 km shoulder had 51,230
+vertices and 81,952 triangles, and the scene placed 2,812 gravel rocks.
+
+All six 1280×720 captures met the 16.67 ms budget on the NVIDIA T500
+using the Compatibility renderer. Worst P95 was 6.85 ms. The capture
+exited successfully and emitted an ObjectDB leak warning during shutdown.
+
+The gravel rocks are visible at all three sites in both palettes.
+McEwen has the most convincing feathered edge, especially on the left.
+Carquinez and Port Costa still have sections where the shoulder reads
+as a narrow dark lip or an abruptly clipped strip. These chase views
+do not cover the route endpoints, so endpoint taper remains visually
+unverified.
+
+### Contact and burnout follow-up
+
+The 7.5 m terrain grid cannot resolve a 1.25 m shoulder across changes in
+grade. Build the shoulder contact surface from the imported road edge
+vertices, carrying road height across the gravel width and easing it back
+to the carved terrain outside the gravel band. Verify both road edges at
+the first, middle and last stations within the existing 0.02 m limit.
+Keep surface classification and the coupe smoke-volume tuning in effect.
+
+The standing RWD burnout must emit repeatedly from both rear tires and
+emit zero front puffs at the tuned smoke volume. Compare the failure
+against the old coupe yield to isolate the obsolete count threshold.
+
+The follow-up passed all 126 Python tests and 26 Godot scripts. The
+largest wheel-height step was 0.0094 m across both sides of stations
+0, 231 and 461, below the 0.02 m limit. The terrain-only check verified
+1,712 grid samples with a worst height error of 0.00039 m. The contact
+mesh extends 3 m beyond the apron to blend into the original heightmap.
+Godot built the road and terrain collision in 145.3 ms in the
+wheel-height test. In `test_offroad`, the right-pair gravel stop was
+38.55 m with 10.66° peak yaw.
+
+An A/B run with the original burnout assertion and old coupe yield
+(0.52) produced 0 front and 102 rear emissions and passed. The current
+0.13 yield produced 0 front and 6 rear emissions under the same launch
+conditions. The assertion now requires at least two emissions per rear
+tire and zero front emissions, preserving the current smoke tuning.
+
+The six follow-up captures ran on the NVIDIA T500 with VSync off.
+Worst P95 was 7.41 ms against 16.67 ms. The gravel band reads more
+evenly at all three sites, with a thin dark seam still visible near
+the right-hand Carquinez bend in California Gold. The capture still
+emits an ObjectDB leak warning at shutdown.
+
+| Location | California Gold median / P95 | Last Light median / P95 |
+| --- | ---: | ---: |
+| Carquinez 45 | 5.69 / 7.41 ms | 5.65 / 7.33 ms |
+| Port Costa 329 | 3.77 / 4.98 ms | 3.65 / 5.05 ms |
+| McEwen 350 | 5.08 / 6.26 ms | 4.96 / 6.73 ms |

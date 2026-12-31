@@ -84,12 +84,25 @@ func grass() -> void:
 			surface.set_color(Color("503932").lerp(straw, smoothstep(-0.22, tip.y * 0.7, p.y)))
 			surface.add_vertex(p)
 
+func gravel() -> void:
+	# A small, sparse cluster of gravel rocks at the apron's feathered edge.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 219
+	for i in 8:
+		var offset := Vector3(rng.randf_range(-0.16, 0.16), 0.0, rng.randf_range(-0.16, 0.16))
+		var size := rng.randf_range(0.05, 0.13)
+		var tilt := rng.randf_range(0.0, TAU)
+		var tint := Color("6b5b4b").lerp(Color("8b7a66"), rng.randf() * 0.35)
+		part(BoxMesh.new(), offset, Vector3.ONE * size, tint, tilt)
+
 func build(kind: String) -> Mesh:
 	match kind:
 		"Oak":
 			oak()
 		"Brush":
 			grass()
+		"Gravel":
+			gravel()
 		"Fence", "Support":
 			part(BoxMesh.new(), Vector3.ZERO, Vector3(0.16, 1, 0.16), Color("503932"))
 

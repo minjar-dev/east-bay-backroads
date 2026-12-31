@@ -231,3 +231,33 @@ All 122 Python tests and 18 headless Godot runs passed. At 30/60/120 FPS,
 cautious and smooth stayed paved at 24.560 and 25.997 m/s. Early reached
 27.874 m/s with 17 shoulder ticks. A 0.725 s lift stayed paved at 24.790 m/s.
 James should judge pedal shape and ABS pulse strength on a physical controller.
+
+### Shoulder v3 — continuous wheel contact across the edge
+
+Branch `world/shoulder-3` (from latest main, not merged). Fixes the sharp
+transition where the gravel apron mesh floated above the carved terrain contact
+surface, so wheels no longer drop at the apron edge:
+
+- `tools/build_terrain.py`: apron band (road half-width + apron width =
+  4.75 m) carved to road height exactly via new `--apron-offset-m 0.0` and
+  `--apron-m 1.25`; the −0.05 m shelf resumes outside the band and blends to
+  natural terrain out to the 30 m corridor.
+- `game/scripts/gravel_shoulder.gd`: widened height blend across the full apron
+  width (`smoothstep(0, 1, across)`) with clearance feathered to zero at the
+  outer edge.
+- `game/scripts/roadside.gd` + `roadside_mesh.gd`: sparse gravel rocks along
+  the feathered outer edge, density tapering to zero at both route ends; grass
+  at the edge from the existing `grass.gd` scatter. Apron stays visual-only,
+  no collision.
+- New `game/tests/test_wheel_height.gd`: wheel contact height step across the
+  apron band ≤ 0.02 m at first/middle/last stations.
+- New `tools/tests/test_build_terrain.py::ApronCarvingTests`: apron band matches
+  road height exactly (real-data and synthetic).
+
+Docs: `docs/world-shoulder.md` v3 acceptance section. Python suite
+(`tools/tests/`, 126 tests) passes; `build_terrain.py --apron-m 1.25 --apron-offset-m 0.0`
+reproduces the v2 mesh (353,082 vertices, 703,752 triangles, −38.0 m to 273.9 m).
+Godot headless runs (test_gravel_shoulder, test_wheel_height, captures at
+Carquinez 45 / Port Costa 329 / McEwen 350 in Gold and Last Light, P95 under
+16.67 ms) are pending on the NVIDIA T500 — Codex verifies after the branch
+lands; capture table in `docs/world-shoulder.md` to fill then.

@@ -1,6 +1,7 @@
 extends Node3D
 
 const ArcadeCar := preload("res://scripts/car.gd")
+const GravelShoulder := preload("res://scripts/gravel_shoulder.gd")
 const DriveCamera := preload("res://scripts/drive_camera.gd")
 @export var use_cel_shader: bool = true
 @export var show_roadside: bool = true
@@ -14,7 +15,7 @@ var start_arcade := "--arcade" in OS.get_cmdline_user_args() and "--chassis" not
 var collision_ready := false
 var terrain_shader := ShaderMaterial.new()
 var road_shader := ShaderMaterial.new()
-var shoulder: MeshInstance3D
+var shoulder: GravelShoulder
 var gold_sky := ProceduralSkyMaterial.new()
 var dusk_sky := ShaderMaterial.new()
 var status := Label.new()
@@ -25,7 +26,7 @@ func _ready() -> void:
 	var asphalt := _load_road()
 	_spawn_car()
 	if asphalt != null:
-		shoulder = preload("res://scripts/gravel_shoulder.gd").new()
+		shoulder = GravelShoulder.new()
 		shoulder.name = "GravelShoulder"
 		add_child(shoulder)
 		shoulder.build(asphalt, $car, use_cel_shader)
@@ -199,6 +200,15 @@ func _build_collision() -> void:
 		_mesh_collision($terrain, "grass")
 	else:
 		_terrain_collision(car)
+		if shoulder != null and shoulder.contact_shape != null:
+			var apron_contact := StaticBody3D.new()
+			apron_contact.name = "ShoulderContact"
+			apron_contact.set_meta("surface", "grass")
+			var collider := CollisionShape3D.new()
+			collider.shape = shoulder.contact_shape
+			apron_contact.add_child(collider)
+			$terrain.add_child(apron_contact)
+			apron_contact.global_transform = shoulder.global_transform
 	collision_ready = true
 	print("Road and terrain collision %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
 

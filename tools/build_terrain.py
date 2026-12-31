@@ -653,6 +653,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="terrain sits this much below road inside corridor in meters "
              "(default: 0.05)",
     )
+    parser.add_argument(
+        "--apron-m", type=float, default=1.25,
+        help="gravel apron half-width beyond the road edge to carve to road "
+             "height exactly, in meters (default: 1.25)",
+    )
+    parser.add_argument(
+        "--apron-offset-m", type=float, default=0.0,
+        help="terrain sits this much below road inside the apron band in "
+             "meters (default: 0.0)",
+    )
     parser.add_argument("--road-meta", type=Path, default=Path("data/m1_road.meta.json"))
     return parser.parse_args(argv)
 
@@ -715,9 +725,15 @@ def main(argv: list[str] | None = None) -> int:
                            min(cols, int((max(x,u)+pad-west)/dx)+1)):
                 nearby.setdefault(r*cols+c, []).append((start, end))
     gap = max(0.05, args.offset_m) + 0.01  # float32 export margin
+    half_width = width / 2.0
+    apron_outer = half_width + args.apron_m  # road edge + apron width
     for idx, candidates in nearby.items():
         x, y, z = coords[idx]
-        coords[idx] = x, carve_vertex(y, x, z, candidates, args.inner_m, pad, gap), z
+        dist, _seg = nearest_segment(x, z, candidates)
+        # Carve the apron band to road height exactly so wheel contact height
+        # is continuous across the road edge; blend to road - gap beyond it.
+        off = args.apron_offset_m if dist <= apron_outer else gap
+        coords[idx] = x, carve_vertex(y, x, z, candidates, args.inner_m, pad, off), z
 
     from build_road import ribbon_geometry
     positions, triangles, _, _ = ribbon_geometry(raw_coords, road_elevs, lat0, lon0, width)
