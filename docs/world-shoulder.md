@@ -142,3 +142,68 @@ In the two-second coast check, one rear wheel on gravel peaked at 2.13°
 of yaw and lost 1.405 m/s. On asphalt, yaw was 0.00° and speed loss was
 0.976 m/s. With both rear wheels on gravel, yaw was 0.00° and speed loss
 was 1.844 m/s.
+
+## Shoulder v3 — continuous wheel contact across the edge (branch world/shoulder-3)
+
+The v3 apron keeps the 1.25 m geometry on each side of the asphalt but fixes
+the sharp transition where the apron mesh floated above the contact surface:
+
+- **Terrain**: `tools/build_terrain.py` now carves the apron band (road
+  half-width + apron width = 4.75 m) to road height exactly (new
+  `--apron-offset-m 0.0`, new `--apron-m 1.25`). The −0.05 m shelf and cosine
+  blend to natural terrain resume outside the band, out to the 30 m corridor.
+- **Mesh**: `game/scripts/gravel_shoulder.gd` widens the height blend across
+  the full apron width (`smoothstep(0, 1, across)`) and feathers the clearance
+  to zero at the outer edge, so the apron sits at terrain height there.
+- **Edge scatter**: `game/scripts/roadside.gd` places sparse gravel rocks
+  (`roadside_mesh.gd` "Gravel" part) along the feathered outer edge, with
+  density tapering to zero at both route ends. Grass tufts at the edge come
+  from the existing `grass.gd` corridor scatter. The apron remains visual-only
+  and adds no collision.
+- **Continuity**: wheel contact height is continuous from asphalt across the
+  apron to its outer edge (see `game/tests/test_wheel_height.gd`).
+
+### Acceptance
+
+- Terrain height within the apron band matches road height within ~0.02 m at
+  first/middle/last route stations (real-data test in
+  `tools/tests/test_build_terrain.py`, `ApronCarvingTests`).
+- Wheel contact height step across the apron band ≤ 0.02 m at first/middle/last
+  stations (see `game/tests/test_wheel_height.gd`).
+- Apron still adds no collision; F4 still updates both gravel and grass
+  materials (`test_gravel_shoulder.gd`).
+- Gravel rocks present at the feathered outer edge; density fades at route
+  ends (visual, verified in Godot).
+- Capture matched 1280×720 chassis chase views at Carquinez 45, the Port Costa
+  approach and McEwen 350 in California Gold and Last Light; fixed chase P95
+  under the 16.67 ms budget with VSync off, 45 warmup frames and 600 measured
+  frames. Fill the table below after running `capture_shoulder.gd`.
+
+| Location | Palette | Median | P95 | Screenshot |
+| --- | --- | ---: | ---: | --- |
+| Carquinez 45 | California Gold |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-gold.jpg) |
+| Carquinez 45 | Last Light |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-last-light.jpg) |
+| Port Costa 329 | California Gold |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-gold.jpg) |
+| Port Costa 329 | Last Light |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-last-light.jpg) |
+| McEwen 350 | California Gold |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-gold.jpg) |
+| McEwen 350 | Last Light |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-last-light.jpg) |
+
+Reproduce the captures after importing the M1 assets.
+
+```powershell
+godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_shoulder.gd
+godot --headless --path game --script tests/test_gravel_shoulder.gd
+godot --headless --path game --script tests/test_wheel_height.gd
+godot --headless --path game --script tests/test_tire.gd
+godot --headless --path game --script tests/test_gravel_apron.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_gravel_pull.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_offroad.gd
+```
+
+### Verification
+
+Pending Godot headless runs on the NVIDIA T500 (Godot not available in this
+session). Python: `tools/tests/test_build_terrain.py` (46 tests) and
+`tools/tests/test_clearance.py` pass; `build_terrain.py --apron-m 1.25 --apron-offset-m 0.0`
+reproduces the v2 mesh (353,082 vertices, 703,752 triangles, −38.0 m to 273.9 m)
+with the apron band carved to road height exactly.
