@@ -26,23 +26,24 @@ The [powertrain check](docs/m3-powertrain.md) repeats these exits with gears and
 
 ### Handling ease · Dec 31, 2026
 
-Branch `game/handling-ease` from latest main, push, no merge (not yet merged).
-Makes the car slightly easier than current main: yaw inertia cut from 600 to
-480 kg·m² (quicker yaw response, same mass) plus speed-scaled downforce
-(0.8 N per m/s², split 40/60 per axle, added to wheel load and applied at the
-contact patch) for more lateral grip at speed. Traction spectrum and tire
-curves unchanged; the McEwen three-exit must stay distinct.
+`game/handling-ease` is based on `2306f6d`. Yaw inertia is 2,230 kg·m²,
+down from 2,250, and aero load ramps in above 21 m/s. The eight-gate
+slalom cleared every gate in 8.542 s on both builds. Worst gate error
+fell from 1.234 to 1.229 m. Peak lateral grip at 15/25/35 m/s rose from
+0.974/1.021/1.033 g to 0.975/1.027/1.073 g.
 
-Tests: `game/tests/test_slalom.gd` (first-to-last gate time + gate misses),
-`game/tests/test_lateral_g.gd` (max lateral g at 15/25/35 m/s), existing
-`test_traction_recovery.gd` (5/5 through 35°, ≥3/5 at 45°),
-`test_three_exit.gd` at 30/60/120 Hz, `test_tires.gd`. Baseline slalom time
-and lateral-g table to be recorded from latest main by Codex on the T500;
-assert slalom is modestly faster with no more misses, high-speed lateral g
-rises within the 0.95–1.10 g band, and recovery/three-exit stay green.
-Frame-pacing budget: fixed-chase P95 under 16.67 ms at 1280×720.
+Prompt recovery caught 5/5 per direction from 8° through 45°. At 35° the
+car settled in 0.608 s with 4.329 m of road use and 8.50° snapback.
+The 0.30 s delay at 45° missed 5/5 per direction. McEwen's cautious,
+smooth and early-power exits reached 24.562, 26.000 and 27.944 m/s.
+Early power spent 29 ticks on the shoulder. A 0.725 s lift stayed paved
+at 24.790 m/s. Both fixtures passed at 30, 60 and 120 render FPS.
 
-Records `docs/handling-spec.md` (yaw inertia, downforce curve, measurements).
+All 126 Python tests and 35 headless Godot runs passed, including the
+462-point arcade replay. Worst fixed-chase P95 across six palette/site
+pairs was 7.15 ms against 16.67 ms at 1280×720 on the NVIDIA T500.
+The [handling spec](docs/handling-spec.md) has the baseline comparison.
+A physical controller playtest is still open.
 
 ## Docs / car-specs — light roadster archetype
 

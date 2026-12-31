@@ -1,20 +1,11 @@
 extends SceneTree
 
-# Max lateral g vs speed on flat dry asphalt. Holds a steady steer input and
-# records peak summed lateral tire force / (mass * G). Downforce should make
-# the high-speed number rise vs low speed while staying within the spec band.
+# Apply a steering sweep at three entry speeds. Measure acceleration
+# perpendicular to travel and only count samples within 1 m/s of the target.
 const Chassis := preload("res://scripts/chassis.gd")
-const HZ := 120
-const STEER := 0.5
-const SETTLE_S := 1.0
-const MEASURE_S := 2.5
-const SPEEDS := [15.0, 25.0, 35.0]  # m/s
-var failures := 0
-
-func check(ok: bool, message: String) -> void:
-	if not ok:
-		push_error(message)
-		failures += 1
+const HZ := 120.0
+const SPEEDS := [15.0, 25.0, 35.0]
+const HIGH_SPEED_MIN_G := 1.05
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -24,45 +15,35 @@ func run() -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
 	ground.add_child(shape)
-	ground.set_meta("surface", "asphalt")
 	root.add_child(ground)
-	check(Engine.physics_ticks_per_second == HZ, "Expected 120 Hz")
-
-	var results := []
-	for speed in SPEEDS:
+	var failures := 0
+	for target: float in SPEEDS:
 		var car := Chassis.new()
 		car.position.y = car.com_height
-		car.linear_velocity = Vector3.FORWARD * speed
+		car.linear_velocity = Vector3.FORWARD * target
 		car.keyboard_request = false
 		car.drag_n_per_mps2 = 0.0
 		car.rolling_coefficient = 0.0
-		car.steer_request = STEER
 		root.add_child(car)
-
-		var settle_ticks := int(SETTLE_S * HZ)
-		var measure_ticks := int(MEASURE_S * HZ)
-		var peak_lat_g := 0.0
-		var sampled := 0
-		var tick := 0
-		while tick < settle_ticks + measure_ticks:
+		var previous := car.linear_velocity
+		var peak := 0.0
+		var peak_speed := 0.0
+		for tick in int(HZ * 2.5):
 			await physics_frame
-			tick += 1
-			if tick > settle_ticks:
-				var lateral := 0.0
-				for w in car.wheels:
-					lateral += w.tire.force.y
-				peak_lat_g = maxf(peak_lat_g, absf(lateral) / (car.mass * Chassis.G))
-				sampled += 1
+			var velocity := car.linear_velocity.slide(Vector3.UP)
+			var speed := velocity.length()
+			if tick > HZ * 0.25 and absf(speed - target) <= 1.0:
+				var lateral_g := absf((velocity - previous).dot(velocity.normalized().cross(Vector3.UP)))
+				lateral_g *= HZ / Chassis.G
+				if lateral_g > peak:
+					peak = lateral_g
+					peak_speed = speed
+			previous = velocity
+			car.steer_request = minf(1.0, maxf(0.0, tick / HZ - 0.25) * 0.8)
 		car.free()
-		results.append([speed, peak_lat_g])
-		print("Lateral g: %.0f m/s -> peak %.3f g (sampled %d ticks)" % [speed, peak_lat_g, sampled])
-
-	# Downforce: lateral grip capacity grows with speed.
-	var g_low := results[0][1]
-	var g_high := results[2][1]
-	check(g_high >= g_low, "Lateral g at 35 m/s (%.3f) should exceed 15 m/s (%.3f) with downforce" % [g_high, g_low])
-	# Sanity: within a plausible band (spec targets 0.95-1.10 g peak capability).
-	for r in results:
-		check(r[1] > 0.2 and r[1] < 1.3, "Lateral g %.3f at %.0f m/s out of sanity band" % [r[1], r[0]])
-	print("Lateral-g failures: ", failures)
+		print("Lateral g: %.0f m/s target, %.3f g peak at %.2f m/s" % [target, peak, peak_speed])
+		var minimum := HIGH_SPEED_MIN_G if target == SPEEDS[-1] else 0.95
+		if peak < minimum or peak > 1.10:
+			push_error("Peak at %.0f m/s must be between %.2f g and 1.10 g" % [target, minimum])
+			failures += 1
 	quit(int(failures > 0))

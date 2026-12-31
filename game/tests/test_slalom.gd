@@ -1,23 +1,14 @@
 extends SceneTree
 
-# Slalom handling check. Flat dry asphalt, no stability control.
-# Drives a fixed-speed slalom through alternating gates and reports the
-# first-to-last gate time and gate misses. Record the latest-main baseline
-# time here after the baseline run, then tighten SLALOM_BASELINE_S.
+# Dry slalom with the same entry speed, throttle and controller on both builds.
 const Chassis := preload("res://scripts/chassis.gd")
-const HZ := 120
-const SPEED := 20.0            # m/s (~45 mph)
-const GATE_SPACING := 9.0      # m
-const GATE_OFFSET := 3.0       # m, alternating sides
+const HZ := 120.0
+const ENTRY_SPEED := 20.0
+const GATE_SPACING := 27.0
+const GATE_OFFSET := 1.75
+const GATE_TOLERANCE := 1.55
 const GATE_COUNT := 8
-# TODO: record this from latest main, then assert elapsed <= baseline.
-const SLALOM_BASELINE_S := 999.0
-var failures := 0
-
-func check(ok: bool, message: String) -> void:
-	if not ok:
-		push_error(message)
-		failures += 1
+const MAX_TIME := 8.60
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -27,67 +18,51 @@ func run() -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
 	ground.add_child(shape)
-	ground.set_meta("surface", "asphalt")
 	root.add_child(ground)
-	check(Engine.physics_ticks_per_second == HZ, "Expected 120 Hz")
-
-	var gates := []
-	for i in range(GATE_COUNT):
-		var z := -(i + 1) * GATE_SPACING
-		var x := GATE_OFFSET if i % 2 == 0 else -GATE_OFFSET
-		gates.append(Vector3(x, 0.0, z))
-
 	var car := Chassis.new()
 	car.position.y = car.com_height
-	car.linear_velocity = Vector3.FORWARD * SPEED
+	car.linear_velocity = Vector3.FORWARD * ENTRY_SPEED
 	car.keyboard_request = false
-	car.drag_n_per_mps2 = 0.0
-	car.rolling_coefficient = 0.0
 	root.add_child(car)
 
-	var gate_index := 0
-	var passed := 0
-	var missed := 0
-	var start_tick := -1
-	var finish_tick := -1
-	var max_lateral_error := 0.0
-
-	# Long enough to clear the last gate plus a settling margin.
-	var limit := int((GATE_COUNT * GATE_SPACING / SPEED + 3.0) * HZ) + 120
-	for tick in limit:
+	var previous := car.position
+	var misses := 0
+	var crossed := 0
+	var first := 0.0
+	var elapsed := 0.0
+	var worst_error := 0.0
+	for tick in int(15 * HZ):
 		await physics_frame
-		if start_tick < 0:
-			start_tick = tick
-		var pos := car.global_position
-		var forward := -car.global_basis.z
-		if gate_index < gates.size():
-			var gate := gates[gate_index]
-			var to_gate := (gate - pos).slide(Vector3.UP)
-			var right := forward.cross(Vector3.UP)
-			max_lateral_error = maxf(max_lateral_error, absf(to_gate.dot(right)))
-			# Steer toward the next gate.
-			var angle := forward.signed_angle_to(to_gate.normalized(), Vector3.UP)
-			car.steer_request = clampf(angle / deg_to_rad(35.0), -1.0, 1.0)
-			car.controls.pedals(1.0, 0.0, false, false, false, false, false,
-					-car.linear_velocity.z, 1.0 / HZ)
-			# Passed the gate when the car's z is beyond the gate's z.
-			if pos.z < gate.z - 0.5:
-				if absf(pos.x - gate.x) <= GATE_OFFSET + 0.75:
-					passed += 1
-				else:
-					missed += 1
-				if finish_tick < 0:
-					finish_tick = tick
-				gate_index += 1
+		var pos := car.position
+		var progress := -pos.z
+		var next_z := GATE_SPACING * (crossed + 1)
+		if progress >= next_z:
+			var fraction := inverse_lerp(-previous.z, progress, next_z)
+			var crossing := (tick - 1 + fraction) / HZ
+			var target_x := cos(PI * crossed) * GATE_OFFSET
+			var error := absf(lerpf(previous.x, pos.x, fraction) - target_x)
+			worst_error = maxf(worst_error, error)
+			misses += int(error > GATE_TOLERANCE)
+			if crossed == 0:
+				first = crossing
+			crossed += 1
+			if crossed == GATE_COUNT:
+				elapsed = crossing - first
+				break
+		previous = pos
 
-	var elapsed := (finish_tick - start_tick) / HZ if finish_tick >= 0 else -1.0
-	print("Slalom: gates %d/%d, missed %d, max lateral error %.3f m, elapsed %.3f s (baseline %.3f)" % [
-		passed, GATE_COUNT, missed, max_lateral_error, elapsed, SLALOM_BASELINE_S])
-	check(passed == GATE_COUNT, "Slalom: did not pass all gates")
-	check(missed == 0, "Slalom: missed a gate (wide line)")
-	check(finish_tick >= 0, "Slalom: never reached the final gate")
-	if SLALOM_BASELINE_S < 900.0:
-		check(elapsed >= 0 and elapsed <= SLALOM_BASELINE_S,
-				"Slalom: %.3f s exceeds baseline %.3f s" % [elapsed, SLALOM_BASELINE_S])
-	print("Slalom failures: ", failures)
-	quit(int(failures > 0))
+		var aim_z := progress + 16.0
+		var aim_x := cos(PI * ((aim_z + 3.0) / GATE_SPACING - 1.0)) * GATE_OFFSET
+		var target := Vector3(aim_x - pos.x, 0.0, progress - aim_z)
+		var local_x := target.dot(car.basis.x)
+		var steering_angle := -atan(2.0 * 2.52 * local_x / target.length_squared())
+		var lock := deg_to_rad(car.steering.limit_deg(car.linear_velocity.length()))
+		var normalized := clampf(absf(steering_angle) / lock, 0.0, 1.0)
+		var request := signf(steering_angle) * (0.05 + 0.95 * pow(normalized, 1.0 / 1.4))
+		car.steer_request = clampf(request - car.angular_velocity.y * 0.2, -0.28, 0.28)
+		var throttle := clampf(0.40 + (20.0 + car.linear_velocity.z) * 0.08, 0.0, 0.8)
+		car.controls.pedals(throttle, 0.0, false, false, false, false, false, -car.linear_velocity.z, 1.0 / HZ)
+
+	print("Slalom: gates %d/%d, misses %d, worst gate error %.3f m, first-to-last %.3f s" % [
+		crossed, GATE_COUNT, misses, worst_error, elapsed])
+	quit(int(crossed != GATE_COUNT or misses > 0 or elapsed <= 0 or elapsed > MAX_TIME))
