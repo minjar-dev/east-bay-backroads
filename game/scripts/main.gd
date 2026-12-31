@@ -13,6 +13,7 @@ var start_arcade := "--arcade" in OS.get_cmdline_user_args() and "--chassis" not
 var collision_ready := false
 var terrain_shader := ShaderMaterial.new()
 var road_shader := ShaderMaterial.new()
+var shoulder: MeshInstance3D
 var gold_sky := ProceduralSkyMaterial.new()
 var dusk_sky := ShaderMaterial.new()
 var status := Label.new()
@@ -20,8 +21,13 @@ var last_light := "--last-light" in OS.get_cmdline_user_args()
 
 func _ready() -> void:
 	_build_ground()
-	_load_road()
+	var asphalt := _load_road()
 	_spawn_car()
+	if asphalt != null:
+		shoulder = preload("res://scripts/gravel_shoulder.gd").new()
+		shoulder.name = "GravelShoulder"
+		add_child(shoulder)
+		shoulder.build(asphalt, $car, use_cel_shader)
 	$Grass.build($car)
 	_add_environment()
 	if show_roadside:
@@ -60,7 +66,7 @@ func _build_ground() -> void:
 
 	_apply_material_to_meshes(terrain_instance, terrain_shader)
 
-func _load_road() -> void:
+func _load_road() -> MeshInstance3D:
 	var road_scene: PackedScene = load("res://assets/m1_road.gltf")
 	if road_scene == null:
 		push_warning("Could not load res://assets/m1_road.gltf")
@@ -73,6 +79,7 @@ func _load_road() -> void:
 	road_shader.set_shader_parameter("cel", use_cel_shader)
 	# Apply to all MeshInstance3D nodes under the road instance.
 	_apply_material_to_meshes(road_instance, road_shader)
+	return road_instance.find_children("*", "MeshInstance3D").front() as MeshInstance3D
 
 func _apply_material_to_meshes(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
@@ -140,6 +147,8 @@ func _apply_palette() -> void:
 	$sun.rotation_degrees = Vector3(-13, -125, 0) if last_light else Vector3(-28, -45, 0)
 	terrain_shader.set_shader_parameter("last_light", last_light)
 	road_shader.set_shader_parameter("last_light", last_light)
+	if shoulder != null and shoulder.material_override != null:
+		shoulder.material_override.set_shader_parameter("last_light", last_light)
 	var coupe = $car/car_mesh if $car is ArcadeCar else $car.model
 	coupe.last_light = last_light
 	env.fog_light_color = Color("ae83ac") if last_light else Color(0.95, 0.85, 0.70)
@@ -147,7 +156,7 @@ func _apply_palette() -> void:
 	terrain_shader.set_shader_parameter("grass_color", Color("604054") if last_light else GRASS_COLOR)
 	road_shader.set_shader_parameter("base_color", Color("302748") if last_light else ROAD_COLOR)
 	if has_node("Roadside"):
-		$Roadside.material.set_shader_parameter("last_light", last_light)
+		$Roadside.set_last_light(last_light)
 	$Grass.set_last_light(last_light)
 
 func _update_status() -> void:

@@ -1,7 +1,7 @@
 extends Node3D
 
 # Grass tufts instanced along the road corridor (style/ambience).
-# One MultiMesh draw, golden California Gold palette, vertex wind sway and an
+# One MultiMesh draw, warm cel palette, vertex wind sway and an
 # alpha distance fade that begins at fade_start metres from the camera.
 
 @export var seed: int = 137
@@ -27,7 +27,6 @@ func set_last_light(value: bool) -> void:
 	last_light = value
 	if material != null:
 		material.set_shader_parameter("last_light", last_light)
-		material.set_shader_parameter("grass_color", _grass_color())
 
 func build(car: ArcadeCar) -> void:
 	if built:
@@ -44,7 +43,6 @@ func build(car: ArcadeCar) -> void:
 	material.shader = preload("res://assets/grass.gdshader")
 	material.set_shader_parameter("cel", true)
 	material.set_shader_parameter("last_light", last_light)
-	material.set_shader_parameter("grass_color", _grass_color())
 	material.set_shader_parameter("blade_len", BLADE_LEN)
 	material.set_shader_parameter("fade_start", fade_start)
 	material.set_shader_parameter("fade_end", fade_end)
@@ -87,14 +85,10 @@ func _process(_delta: float) -> void:
 	if material != null and camera != null:
 		material.set_shader_parameter("camera_position", camera.global_position)
 
-func _grass_color() -> Color:
-	return Color("604054") if last_light else Color("eba347")  # Gold / Last Light grass
-
 func _make_tuft_mesh() -> Mesh:
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var root_color: Color = Color("503932")
 	var trng: RandomNumberGenerator = RandomNumberGenerator.new()
 	trng.seed = 99
 	var normal_up_bias: float = 0.8
@@ -107,19 +101,19 @@ func _make_tuft_mesh() -> Mesh:
 		var lean: Vector3 = dir * 0.10
 		var root: Vector3 = Vector3(0, -0.02, 0)
 		var tip: Vector3 = Vector3.UP * BLADE_LEN + lean
-		var tip_color: Color = Color("eba347").lerp(Color("ffdb91"), trng.randf())
+		var tone := Color(trng.randf(), 0.0, 0.0)
 		var normal: Vector3 = (dir * 0.6 + Vector3.UP * normal_up_bias).normalized()
 
-		surface.set_color(root_color)
+		surface.set_color(tone)
 		surface.set_normal(normal)
 		surface.add_vertex(root - width_vec)
-		surface.set_color(root_color)
+		surface.set_color(tone)
 		surface.set_normal(normal)
 		surface.add_vertex(root + width_vec)
-		surface.set_color(tip_color)
+		surface.set_color(tone)
 		surface.set_normal(normal)
 		surface.add_vertex(tip - width_vec)
-		surface.set_color(tip_color)
+		surface.set_color(tone)
 		surface.set_normal(normal)
 		surface.add_vertex(tip + width_vec)
 
