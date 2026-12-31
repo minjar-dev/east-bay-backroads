@@ -216,7 +216,7 @@ func surface_at(collider: Object, point: Vector3) -> String:
 		nearest = minf(nearest,p.distance_squared_to(closest))
 	var distance := sqrt(nearest)
 	if material == "grass":
-		return "gravel" if distance < half_width + 1.0 else "grass"
+		return "gravel" if distance < half_width + 1.25 else "grass"
 	# Same normalized stripe widths as road_asphalt.gdshader.
 	var d := distance/(2*half_width)
 	return "paint" if absf(d-.466)<.009 or absf(d-.018)<.008 else "asphalt"
