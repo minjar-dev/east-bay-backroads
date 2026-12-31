@@ -3,13 +3,13 @@ extends SceneTree
 # Wheel contact height must be continuous across the road edge: the carved
 # terrain under the apron matches road height, so a wheel rolling from asphalt
 # onto the gravel apron never steps up or down.
-const Chassis := preload("res://scripts/chassis.gd")
+const ArcadeCar := preload("res://scripts/car.gd")
 
 # Lateral samples (m) from road center across the apron band (road half-width
 # 3.5 m + apron 1.25 m = 4.75 m outer edge) and a little beyond.
-var SAMPLE_DIST := [0.0, 0.5, 1.0, 2.0, 3.0, 3.5, 4.0, 4.5, 4.75]
+const SAMPLE_DIST: Array[float] = [0.0, 0.5, 1.0, 2.0, 3.0, 3.5, 4.0, 4.5, 4.75]
 # Max allowed height step between adjacent samples within the apron band.
-var STEP_LIMIT := 0.02
+const STEP_LIMIT := 0.02
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -19,14 +19,14 @@ func run() -> void:
 	world.show_roadside = false
 	world.start_arcade = true
 	root.add_child(world)
+	var arcade := world.get_node("car") as ArcadeCar
+	var centerline := arcade.centerline
 	world._start_chassis()
 	await physics_frame
 	await physics_frame
 	var space := world.get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.new()
 	query.collision_mask = 1
-	var car := world.get_node("car") as Chassis
-	var centerline := car.centerline
 	var stations := [0, centerline.size() / 2, centerline.size() - 1]
 	var worst_step := 0.0
 	var failures := 0
@@ -50,7 +50,7 @@ func run() -> void:
 				push_error("No collision at station %d dist %.2f m" % [s, d])
 				failures += 1
 				continue
-			var y := hit.position.y
+			var y: float = hit.position.y
 			if prev_y > -1e8:
 				var step := absf(y - prev_y)
 				worst_step = maxf(worst_step, step)

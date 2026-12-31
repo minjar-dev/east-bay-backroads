@@ -45,7 +45,7 @@ func run() -> void:
 			var palette := "last-light" if last_light else "gold"
 			var result := await measure()
 			worst = maxf(worst, result.y)
-			var file := "res://../docs/art/shots/carquinez/shoulder-v2-%s-%s.jpg" % [site, palette]
+			var file := "res://../docs/art/shots/carquinez/shoulder-v3-%s-%s.jpg" % [site, palette]
 			var shot := root.get_texture().get_image()
 			if camera.global_transform != pose or shot.save_jpg(file, 0.96) != OK:
 				push_error("Could not save matched chase view " + file)

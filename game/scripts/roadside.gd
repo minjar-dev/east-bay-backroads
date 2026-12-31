@@ -206,9 +206,12 @@ func edge_scatter(path: Array[Vector3], half_width: float, height: Callable) -> 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 914
 	var lateral := half_width + APRON_WIDTH
-	var n := path.size()
-	for sign_side in [-1, 1]:
-		for i in range(1, n):
+	var distances := PackedFloat32Array([0.0])
+	for i in range(1, path.size()):
+		distances.append(distances[i - 1] + path[i - 1].distance_to(path[i]))
+	var total_length := distances[-1]
+	for sign_side: int in [-1, 1]:
+		for i in range(1, path.size()):
 			var a := path[i - 1]
 			var b := path[i]
 			var length := a.distance_to(b)
@@ -217,10 +220,11 @@ func edge_scatter(path: Array[Vector3], half_width: float, height: Callable) -> 
 			var tangent := (b - a).normalized()
 			var side := tangent.cross(Vector3.UP).normalized() * sign_side
 			var steps := maxi(1, ceili(length / 2.0))
-			var to_end := mini(i, n - 1 - i)
-			for j in steps + 1:
+			for j in steps:
 				var t := float(j) / steps
-				var end_taper := 1.0 - saturate(to_end * 2.0 / 30.0)
+				var station := distances[i - 1] + length * t
+				var to_end := minf(station, total_length - station)
+				var end_taper := clampf(to_end / 30.0, 0.0, 1.0)
 				if end_taper <= 0.0 or rng.randf() > end_taper * 0.35:
 					continue
 				var p := a.lerp(b, t) + side * lateral
