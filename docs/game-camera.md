@@ -9,10 +9,10 @@ Use the right stick or hold the right mouse button and drag to look around.
 Chase orbits the existing chase target and mounted views turn from their fixed
 positions. Right stick motion starts beyond a 0.18 radial dead zone and scales
 with deflection and elapsed time. Mouse motion is relative and requires the
-right button. The camera starts returning to center after 0.35 seconds without
-look input, with no jump on release, and settles in about one second. Losing
-window focus releases mouse drag. The orbit limits vertical travel and uses
-existing terrain data or colliders for camera clearance.
+right button. The camera starts returning to center after about 1.05 seconds
+without look input, with no jump on release, and settles over roughly three
+seconds. Losing window focus releases mouse drag. The orbit limits vertical
+travel and uses existing terrain data or colliders for camera clearance.
 
 Hood shows the nose from just ahead of the windshield. Driver eye is a
 left-seat placeholder with the coupe exterior excluded from that view. Camera

@@ -197,6 +197,18 @@ On `docs/car-specs-fix`, redid four sheets to match their refsheet inspirations 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
 - Follow the [physical controller checks](docs/m3-input.md) from Port Costa onto McEwen. Capture intermediate HUD readings, braking to a stop and explicit reverse.
 
+### Smoke volume · Dec 31
+
+On `fx/smoke-volume` (branched from `main`, not merged), tire smoke for the
+current coupe class is cut to ~25% of prior (~10 vs 34 puffs in the one-second
+burnout fixture), front-wheel smoke is near zero in all RWD modes including
+drift (front wheels smoke only under an AWD split), and the chase camera's
+auto-return is ~3x slower (look held ~1.05 s after release, settles over ~3 s).
+Cel look and muscle scaling are unchanged. Verified with
+`tests/test_smoke_physics.gd`, `tests/test_drift_fx.gd` and
+`tests/test_drive_camera.gd` (0 failures each). See docs/fx-smoke-physics.md
+and docs/game-camera.md. James/CC control merges to main.
+
 ### Off-road braking · Dec 30
 
 On m3/offroad, [one front tire on gravel](docs/m3-offroad.md) now stops

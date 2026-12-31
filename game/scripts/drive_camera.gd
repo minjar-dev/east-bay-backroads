@@ -11,8 +11,8 @@ const COUPE_RENDER_LAYER := 2
 const STICK_DEAD_ZONE := 0.18
 const STICK_SPEED := 2.6  # radians per second at full tilt
 const MOUSE_SENSITIVITY := 0.006  # radians per screen pixel
-const RETURN_DELAY := 0.35
-const RETURN_RATE := 8.0
+const RETURN_DELAY := 1.05
+const RETURN_RATE := 2.67
 const LOOK_PITCH_LIMIT := PI * 0.22
 
 var _view := View.CHASE

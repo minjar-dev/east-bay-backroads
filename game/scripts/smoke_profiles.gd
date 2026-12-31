@@ -4,7 +4,7 @@ const DEFAULT := "current-coupe"
 
 # Mass in kg, rated engine power in kW, and smoke yield. See docs/fx-smoke-physics.md.
 const VEHICLES := {
-	DEFAULT: Vector3(1325.0, 268.0, .52),
+	DEFAULT: Vector3(1325.0, 268.0, .13),
 	"light-roadster": Vector3(1000.0, 86.0, .84),
 	"rally-sedan": Vector3(1500.0, 209.0, .76),
 	"gt-coupe": Vector3(1575.0, 206.0, .76),
@@ -21,4 +21,4 @@ static func scale_for(archetype: String, mass_kg := 0.0, rated_kw := 0.0) -> flo
 	var reference: Vector3 = VEHICLES[DEFAULT]
 	var mass_ratio := (mass_kg if mass_kg > 0.0 else profile.x) / reference.x
 	var power_ratio := (rated_kw if rated_kw > 0.0 else profile.y) / reference.y
-	return clampf(profile.z * sqrt(mass_ratio * power_ratio), .2, 1.65)
+	return clampf(profile.z * sqrt(mass_ratio * power_ratio), .05, 1.65)

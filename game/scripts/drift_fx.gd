@@ -110,8 +110,8 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 	for i in wheels.size():
 		var w := wheels[i]
 		var lateral := 0.0
+		var driven := front_share > 0 if i < 2 else front_share < 1
 		if forward >= 6 and w.on_pavement():
-			var driven := front_share > 0 if i < 2 else front_share < 1
 			var angle := absf(w.tire.angle_deg)
 			var threshold := 16.0 if i < 2 else 10.0
 			lateral = smoothstep(threshold, 30.0, angle) * smoothstep(800.0, 7500.0, ContactFX.lateral_work(w))
@@ -140,7 +140,7 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 		var drift := rearward * (1.6 - .46 * forward)
 		if w.tire.surface == "gravel":
 			cooldown[i] = 0.0
-			if forward >= 5.0:
+			if forward >= 5.0 and driven:
 				var angle := absf(w.tire.angle_deg)
 				var dust := smoothstep(4.0, 20.0, angle) * smoothstep(400.0, 4000.0, ContactFX.lateral_work(w))
 				if dust > 0:

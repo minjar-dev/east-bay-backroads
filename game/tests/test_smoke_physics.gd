@@ -47,6 +47,7 @@ func run() -> void:
 	check(muscle.width_at_birth > light.width_at_birth, "Muscle puffs are wider at birth")
 	check(coupe.puffs < muscle.puffs and coupe.width_at_birth < muscle.width_at_birth
 			and coupe.peak_live <= 30, "The coupe has a modest burnout plume")
+	check(coupe.puffs >= 6 and coupe.puffs <= 11, "Coupe total ~25% of prior burnout output")
 	for comparison: Sample in [
 		burnout("light-roadster", 1650.0),
 		burnout("light-roadster", 1000.0, 265.0),
