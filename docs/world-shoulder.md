@@ -62,3 +62,66 @@ All 122 Python tests passed with the real-road fixture enabled. All 23
 headless Godot runs passed. The arcade replay completed all 462 points at
 tick 52,228 with 2.236 m peak lateral error and 0.008 mm peak wheel contact
 error.
+
+## Shoulder v2 — worn gravel apron with physics (branch world/shoulder-2)
+
+The v2 apron keeps the 1.25 m geometry on each side of the asphalt but changes
+how it reads and behaves:
+
+- **Visual**: the inner edge at the asphalt is softly blended in, the outer
+  blend is widened and broken up with world-position noise so the edge reads as
+  worn gravel rather than a straight stripe. Both California Gold and Last
+  Light palettes are supported via the existing F4 toggle.
+- **Physics**: the apron classifies as the `gravel` surface type
+  (`chassis.gd` `surface_at()`, band extended to `half_width + 1.25`). Gravel
+  grip is 0.75x asphalt and gravel rolling resistance is 0.06 (higher than
+  asphalt), so one wheel on gravel pulls and drags noticeably.
+- **Feedback**: gravel contact raises light dust puffs (`drift_fx.gd`, no
+  tread marks) and a crunch audio layer (`traction_audio.gd` driven by
+  `traction_feedback.gd` `crunch`).
+
+### Acceptance
+
+- `surface_at` returns "gravel" at 0.25/0.65/1.0/1.25 m beyond the asphalt edge
+  and "grass" at 1.5 m (see `game/tests/test_gravel_apron.gd`).
+- `Tire.capacity(load, "gravel")` is 0.70–0.80x asphalt and
+  `EXTRA_ROLLING.gravel` > 0 (see `game/tests/test_tire.gd`).
+- One wheel on gravel yaws at least 2 deg and loses more speed than the
+  all-asphalt baseline (see `game/tests/test_gravel_pull.gd`).
+- Gravel emits dust puffs without tread marks, and gravel contact raises
+  crunch feedback (see `game/tests/test_drift_fx.gd` and
+  `game/tests/test_traction_feedback.gd`).
+- Capture matched 1280×720 chassis chase views at Carquinez 45, the Port Costa
+  approach and McEwen 350 in California Gold and Last Light; fixed chase P95
+  under the 16.67 ms budget with VSync off, 45 warmup frames and 600 measured
+  frames. Fill the table below after running `capture_shoulder.gd`.
+
+| Location | Palette | Median | P95 | Screenshot |
+| --- | --- | ---: | ---: | --- |
+| Carquinez 45 | California Gold |  |  |  |
+| Carquinez 45 | Last Light |  |  |  |
+| Port Costa 329 | California Gold |  |  |  |
+| Port Costa 329 | Last Light |  |  |  |
+| McEwen 350 | California Gold |  |  |  |
+| McEwen 350 | Last Light |  |  |  |
+
+Reproduce the captures after importing the M1 assets.
+
+```powershell
+godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_shoulder.gd
+godot --headless --path game --script tests/test_gravel_shoulder.gd
+godot --headless --path game --script tests/test_tire.gd
+godot --headless --path game --script tests/test_gravel_apron.gd
+godot --headless --path game --script tests/test_gravel_pull.gd
+godot --headless --path game --script tests/test_drift_fx.gd
+godot --headless --path game --script tests/test_traction_feedback.gd
+```
+
+### Notes
+
+- `docs/handling-spec.md` still lists gravel at 0.83; this branch tunes it to
+  0.75 per the shoulder-2 request (0.7–0.8x asphalt). Reconcile the spec at
+  merge time.
+- `docs/m3-offroad.md` gravel braking figures were measured at 0.83 grip and
+  may shift slightly with 0.75; re-verify before merge.
+

@@ -76,6 +76,17 @@ cover Carquinez, the Port Costa approach and McEwen. The worst T500 P95 was
 8.63 ms against a 16.67 ms budget at 1280×720. All 122 Python tests and 23
 headless Godot runs passed, including the full 462-point arcade replay.
 
+### Gravel shoulder v2 (in progress, branch world/shoulder-2)
+
+Widens and softens the shoulder blend so the apron reads as worn gravel rather
+than a stripe, and makes the apron physically meaningful: gravel surface type
+on the 1.25 m band, grip 0.75x asphalt, higher rolling resistance, dust puffs
+plus crunch feedback, and a measurable one-wheel pull/drag. New tests in
+`game/tests/test_tire.gd`, `test_gravel_apron.gd` and `test_gravel_pull.gd`;
+updated `test_drift_fx.gd` and `test_traction_feedback.gd`. Capture numbers for
+both palettes are recorded in `docs/world-shoulder.md` and still need Godot
+headless runs.
+
 ### Smoke and screech under slip
 
 On `fx/smoke-scale`, per-tire contact work scales smoke, tread marks and
