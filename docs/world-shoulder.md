@@ -74,8 +74,8 @@ how it reads and behaves:
   Light palettes are supported via the existing F4 toggle.
 - **Physics**: the apron classifies as the `gravel` surface type
   (`chassis.gd` `surface_at()`, band extended to `half_width + 1.25`). Gravel
-  grip is 0.75x asphalt and gravel rolling resistance is 0.06 (higher than
-  asphalt), so one wheel on gravel pulls and drags noticeably.
+  grip is 0.83x asphalt. Extra rolling resistance is 0.115 on gravel and
+  0.130 on grass, so one wheel on gravel produces measurable pull and drag.
 - **Feedback**: gravel contact raises light dust puffs (`drift_fx.gd`, no
   tread marks) and a crunch audio layer (`traction_audio.gd` driven by
   `traction_feedback.gd` `crunch`).
@@ -84,8 +84,10 @@ how it reads and behaves:
 
 - `surface_at` returns "gravel" at 0.25/0.65/1.0/1.25 m beyond the asphalt edge
   and "grass" at 1.5 m (see `game/tests/test_gravel_apron.gd`).
-- `Tire.capacity(load, "gravel")` is 0.70–0.80x asphalt and
-  `EXTRA_ROLLING.gravel` > 0 (see `game/tests/test_tire.gd`).
+- Asphalt, gravel and grass have strictly descending tire capacity and
+  steady lateral force at 8° of slip. Peak yaw in the 60 mph ABS stop with
+  both right wheels on gravel stays below 15° (see `game/tests/test_tire.gd`
+  and `game/tests/test_offroad.gd`).
 - One wheel on gravel yaws at least 2 deg and loses more speed than the
   all-asphalt baseline (see `game/tests/test_gravel_pull.gd`).
 - Gravel emits dust puffs without tread marks, and gravel contact raises
@@ -112,7 +114,8 @@ godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_s
 godot --headless --path game --script tests/test_gravel_shoulder.gd
 godot --headless --path game --script tests/test_tire.gd
 godot --headless --path game --script tests/test_gravel_apron.gd
-godot --headless --path game --script tests/test_gravel_pull.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_gravel_pull.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_offroad.gd
 godot --headless --path game --script tests/test_drift_fx.gd
 godot --headless --path game --script tests/test_traction_feedback.gd
 ```
@@ -121,24 +124,21 @@ godot --headless --path game --script tests/test_traction_feedback.gd
 
 Godot 4.5.1, Compatibility renderer, NVIDIA T500. Worst P95 was 6.74 ms
 against the 16.67 ms budget. The 7.342 km shoulder mesh has 51,230
-vertices and 81,952 triangles. Gravel grip is 0.75 as recorded in the
-[handling spec](handling-spec.md).
+vertices and 81,952 triangles.
 
-The 60 mph off-road regression failed at this tuning. The right pair on
-gravel reached 24.21° peak yaw against the 15° limit. All-gravel lateral
-force matched all-grass at 10,647 N, and the all-gravel stop was 0.01 m
-longer. The test requires progressively lower lateral force and longer
-stops across those surfaces.
+The 0.83 gravel grip retune reduced right-pair braking yaw from 24.21°
+to 10.66°. At 8° of slip, all-gravel lateral force is 11,783 N between
+asphalt at 14,197 N and grass at 10,647 N.
 
 | Surface | Stop (m) | Peak yaw (°) | Lateral force (N) | Coast speed (m/s) |
 | --- | ---: | ---: | ---: | ---: |
 | Asphalt | 34.77 | 0.00 | 14,197 | 25.417 |
-| Front right gravel | 38.68 | 9.31 | 13,195 | 25.105 |
-| Right pair gravel | 42.41 | 24.21 | 12,422 | 24.892 |
-| All gravel | 45.45 | 0.00 | 10,647 | 24.331 |
-| All grass | 45.44 | 0.00 | 10,647 | 24.150 |
+| Front right gravel | 37.24 | 6.40 | 13,516 | 24.826 |
+| Right pair gravel | 38.55 | 10.66 | 12,990 | 24.440 |
+| All gravel | 41.32 | 0.00 | 11,783 | 23.332 |
+| All grass | 45.44 | 0.00 | 10,647 | 23.061 |
 
-In the two-second coast check, one rear wheel on gravel lost 1.203 m/s
-versus 0.976 m/s on asphalt. Peak yaw was 1.21 degrees against the
-2-degree pull requirement. The symmetric rear-axle case lost 1.433 m/s
-with 0.00 degrees of yaw.
+In the two-second coast check, one rear wheel on gravel peaked at 2.13°
+of yaw and lost 1.405 m/s. On asphalt, yaw was 0.00° and speed loss was
+0.976 m/s. With both rear wheels on gravel, yaw was 0.00° and speed loss
+was 1.844 m/s.

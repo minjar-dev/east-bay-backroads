@@ -26,6 +26,7 @@ func run() -> void:
 	var ok := true
 	var dry := Vector3.ZERO
 	var prev := Vector3.ZERO
+	var gravel_lateral := 0.0
 	for setup in [[0,"asphalt"],[2,"gravel"],[10,"gravel"],[15,"gravel"],[15,"grass"]]:
 		var result := Vector3.ZERO
 		for braking in [false,true]:
@@ -61,8 +62,15 @@ func run() -> void:
 					dry = result
 				else:
 					ok = ok and result.x > prev.x and result.y < prev.y and result.z < prev.z
-				if car.mask == 10:
-					ok = ok and yaw < 15
+				if car.mask == 15 and car.loose == "gravel":
+					gravel_lateral = result.y
+				if car.mask == 15 and car.loose == "grass":
+					if not (dry.y > gravel_lateral and gravel_lateral > result.y):
+						push_error("Expected asphalt > gravel > grass lateral force: %.0f / %.0f / %.0f N" % [dry.y, gravel_lateral, result.y])
+						ok = false
+				if car.mask == 10 and yaw >= 15:
+					push_error("Right-pair gravel braking yaw %.2f degrees exceeded the limit" % yaw)
+					ok = false
 				if car.mask == 2:
 					ok = ok and result.x <= dry.x*1.15 and result.y >= dry.y*.9 and yaw < 10
 			car.free()

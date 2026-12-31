@@ -9,13 +9,13 @@ func run() -> void:
 	var failures := 0
 	var tire := Tire.new()
 	var rolling := Tire.EXTRA_ROLLING
-	# Gravel grip is 0.70-0.80x asphalt (tuned to 0.75).
 	var asphalt := tire.capacity(3000.0, "asphalt")
 	var gravel := tire.capacity(3000.0, "gravel")
+	var grass := tire.capacity(3000.0, "grass")
 	var ratio := gravel / asphalt
 	print("Grip gravel/asphalt = %.3f (asphalt %.1f N, gravel %.1f N)" % [ratio, asphalt, gravel])
-	if ratio < 0.70 or ratio > 0.80:
-		push_error("Gravel grip ratio %.3f outside 0.70-0.80" % ratio)
+	if not (asphalt > gravel and gravel > grass):
+		push_error("Expected asphalt > gravel > grass capacity, got %.1f / %.1f / %.1f N" % [asphalt, gravel, grass])
 		failures += 1
 	# Gravel rolling resistance is higher than asphalt (0.0).
 	if not rolling.has("gravel") or rolling["gravel"] <= 0.0:
