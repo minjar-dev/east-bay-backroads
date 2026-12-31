@@ -155,6 +155,10 @@ On `style/ambience`, MultiMesh grass tufts now line the road corridor (golden Ca
 
 On `docs/car-specs-2`, added spec sheets in `docs/cars/` following the `docs/cars/light-roadster.md` template (sourced real stats, handling-spec translation, burnout/launch character, interior/FP notes, cited sources): `rally-sedan.md` (Subaru Impreza WRX STI), `gt-coupe.md` (Nissan 300ZX Z32), `sport-sedan.md` (BMW E39 M5), `rear-engine-sports.md` (Porsche 911 993/996), `v8-sports.md` (Chevrolet Corvette C5), `classic-pony.md` (Ford Mustang GT 5.0), `supercharged-muscle.md` (Dodge Challenger SRT Hellcat). One commit per car. Branch not merged (James/CC control merges to main).
 
+### Docs / car-specs-fix — five car archetype spec sheets matched to refsheets
+
+On `docs/car-specs-fix`, redid four sheets to match their refsheet inspirations and added one new sheet, all in `docs/cars/` following the `docs/cars/light-roadster.md` template (sourced real stats, handling-spec translation, burnout/launch character, interior/FP notes, cited sources): `gt-coupe.md` (Skyline GT-R R33/R34-like, AWD twin-turbo I6), `sport-sedan.md` (modern M3-like, RWD twin-turbo I6), `supercharged-muscle.md` (classic blown GT500-like 428 ci V8), `classic-pony.md` (1969 Mustang fastback-like 302 V8), `luxury-muscle.md` (AMG-like ~6.2 L V8 RWD luxury sedan). One commit per car. Branch not merged (James/CC control merges to main).
+
 ### Open checks
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
