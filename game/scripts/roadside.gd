@@ -5,6 +5,7 @@ const TILE := 192.0
 const JUNCTION := Vector2(-122.1921987, 38.0411522)
 var batches := {}
 var material := ShaderMaterial.new()
+var grass_material: ShaderMaterial
 var rails := Model.new()
 var rail_length := 0.0
 
@@ -57,6 +58,12 @@ func upload(cel: bool) -> void:
 		ink.shader = preload("res://assets/ink.gdshader")
 		ink.set_shader_parameter("width_px", 2.5)
 		material.next_pass = ink
+	grass_material = material.duplicate() as ShaderMaterial
+	grass_material.set_shader_parameter("dry_grass", true)
+	if cel:
+		var grass_ink := material.next_pass.duplicate() as ShaderMaterial
+		grass_ink.set_shader_parameter("width_px", 1.25)
+		grass_material.next_pass = grass_ink
 	for kind in batches:
 		var mesh := Model.new().build(kind)
 		var count := 0
@@ -70,7 +77,7 @@ func upload(cel: bool) -> void:
 			var batch := MultiMeshInstance3D.new()
 			batch.set_meta("kind", kind)
 			batch.multimesh = mm
-			batch.material_override = material
+			batch.material_override = grass_material if kind == "Brush" else material
 			batch.visibility_range_end = 450 if kind == "Brush" else 1550
 			add_child(batch)
 			count += mm.instance_count
@@ -82,6 +89,10 @@ func upload(cel: bool) -> void:
 		ribbon.material_override = material
 		add_child(ribbon)
 	print("Rail length %.1f m" % rail_length)
+
+func set_last_light(value: bool) -> void:
+	material.set_shader_parameter("last_light", value)
+	grass_material.set_shader_parameter("last_light", value)
 
 func clears_pavement(p: Vector3, path: Array[Vector3], width: float) -> bool:
 	var point := Vector2(p.x, p.z)
