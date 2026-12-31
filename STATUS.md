@@ -62,6 +62,16 @@ and 19 headless Godot game tests passed. The launch telemetry, screenshots
 and checks are in [M3 longitudinal slip and launches](docs/m3-burnout.md).
 A physical controller and listening pass remains open.
 
+### Gravel shoulder and dry grass
+
+On `world/shoulder`, a 1.25 m gravel apron follows each edge of the
+Carquinez–McEwen asphalt and fades into the surrounding terrain. The grass
+tufts have amber and straw tips with darker roots in California Gold and Last
+Light. The [six matched chase views and measurements](docs/world-shoulder.md)
+cover Carquinez, the Port Costa approach and McEwen. The worst T500 P95 was
+8.63 ms against a 16.67 ms budget at 1280×720. All 122 Python tests and 23
+headless Godot runs passed, including the full 462-point arcade replay.
+
 ## Coordinator queue and known issues
 
 ### Integration queue · Dec 30

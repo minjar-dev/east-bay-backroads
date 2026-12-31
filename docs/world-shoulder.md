@@ -1,0 +1,64 @@
+# Roadside gravel and dry grass
+
+Add a 1.25 m gravel apron on each side of the 7 m asphalt ribbon along
+Carquinez Scenic Drive and McEwen Road. Start at the asphalt edge, follow the
+carved terrain across the apron, and break up the outer fade with fixed gravel
+color variation. Keep the center and edge markings clear. Fade the gravel at
+both route ends. The apron is visual and adds no driving surface or collision.
+
+California Gold uses sun-warmed tan gravel. Last Light uses dusty warm gravel
+tinted by the dusk lighting. Both use the existing cel lighting. The
+[vegetation sheet](art/concepts/carquinez/vegetation-sheet-01.jpg) guides the
+amber and straw blade tips with darker roots. The
+[props sheet](art/concepts/carquinez/props-sheet-01.jpg) guides the roadside
+contrast. The larger roadside tufts and the wind-driven tufts both use warm
+blade tips. Their placement and distance fades follow the existing scatter.
+
+## Acceptance
+
+- On the real route, verify the first, middle and last sections on both sides
+  against the asphalt edge and the 1.25 m outer width. Verify that the mesh is
+  visual-only and the live F4 toggle updates its material and the grass.
+- Capture matched 1280×720 chassis chase views at Carquinez 45, the Port Costa
+  approach and McEwen 350 in California Gold and Last Light.
+- Measure fixed chase P95 at each location and palette with VSync disabled,
+  45 warmup frames and 600 measured frames. Budget is 16.67 ms.
+- Run the Python suite and the branch’s headless Godot game tests.
+
+## Capture and performance
+
+The 1280×720 Compatibility capture ran on the NVIDIA T500 with VSync off
+and 0% GPU use at preflight. Each fixed chase view used 45 warmup frames
+and 600 measured frames. Point 329 is just past the Port Costa junction
+and gives a clear view up both shoulders. The budget is for these fixed
+views.
+
+| Location | Palette | Median | P95 | Screenshot |
+| --- | --- | ---: | ---: | --- |
+| Carquinez 45 | California Gold | 5.54 ms | 8.63 ms | [Gold](art/shots/carquinez/shoulder-carquinez-gold.jpg) |
+| Carquinez 45 | Last Light | 5.59 ms | 6.75 ms | [Last Light](art/shots/carquinez/shoulder-carquinez-last-light.jpg) |
+| Port Costa 329 | California Gold | 4.22 ms | 6.57 ms | [Gold](art/shots/carquinez/shoulder-port-costa-gold.jpg) |
+| Port Costa 329 | Last Light | 4.08 ms | 6.96 ms | [Last Light](art/shots/carquinez/shoulder-port-costa-last-light.jpg) |
+| McEwen 350 | California Gold | 5.22 ms | 7.21 ms | [Gold](art/shots/carquinez/shoulder-mcewen-gold.jpg) |
+| McEwen 350 | Last Light | 5.26 ms | 7.78 ms | [Last Light](art/shots/carquinez/shoulder-mcewen-last-light.jpg) |
+
+Reproduce the captures after importing the M1 assets.
+
+```powershell
+godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_shoulder.gd
+godot --headless --path game --script tests/test_gravel_shoulder.gd
+```
+
+The offline build used all 462 route points from the cached
+centerline (© OpenStreetMap contributors). The asphalt centerline is 7.322 km
+in plan and 7.342 km with elevation. The terrain build produced 353,082
+vertices and 703,752 triangles with elevations from −38.0 m to 273.9 m.
+Godot built the two 1.25 m aprons with 51,230 vertices and 81,952 triangles
+in one visual mesh. The headless shoulder test verified all 924 asphalt-edge
+vertices, widths on both sides, and the F4 round trip for both grass materials
+and the gravel.
+
+All 122 Python tests passed with the real-road fixture enabled. All 23
+headless Godot runs passed. The arcade replay completed all 462 points at
+tick 52,228 with 2.236 m peak lateral error and 0.008 mm peak wheel contact
+error.
