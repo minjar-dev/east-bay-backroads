@@ -24,6 +24,10 @@ The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120
 
 The [powertrain check](docs/m3-powertrain.md) repeats these exits with gears and boost and keeps 50 ms tire relaxation. A controller playtest is still needed to judge when the driver can feel the need to lift.
 
+## Docs / car-specs — light roadster archetype
+
+On `docs/car-specs`, added `docs/cars/light-roadster.md`: a fictional light-roadster archetype inspired by the classic Japanese two-seat roadster (Mazda Miata NA), with sourced real stats (weight, power/torque, gearing, weight distribution, tire sizes, 0–60, braking, dimensions), translated into `docs/handling-spec.md` parameters, burnout/launch character, and interior notes for first-person cam. Sources cited. Branch not merged (James/CC control merges to main).
+
 ## Still open
 
 Decide whether the first formal mode needs a timer, personal bests or a ghost, how much HUD it needs, and which assists feel right after driving. A fixed run length and a progression system are uncommitted.
