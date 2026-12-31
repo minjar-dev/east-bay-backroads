@@ -160,8 +160,8 @@ the sharp transition where the apron mesh floated above the contact surface:
   density tapering to zero at both route ends. Grass tufts at the edge come
   from the existing `grass.gd` corridor scatter. The apron remains visual-only
   and adds no collision.
-- **Continuity**: wheel contact height is continuous from asphalt across the
-  apron to its outer edge (see `game/tests/test_wheel_height.gd`).
+- **Continuity**: the target is continuous wheel contact height from asphalt
+  across the apron. The collision test still exceeds the step limit below.
 
 ### Acceptance
 
@@ -172,21 +172,21 @@ the sharp transition where the apron mesh floated above the contact surface:
   stations (see `game/tests/test_wheel_height.gd`).
 - Apron still adds no collision; F4 still updates both gravel and grass
   materials (`test_gravel_shoulder.gd`).
-- Gravel rocks present at the feathered outer edge; density fades at route
-  ends (visual, verified in Godot).
+- Check that gravel rocks show along the feathered outer edge and taper
+  toward both route ends.
 - Capture matched 1280×720 chassis chase views at Carquinez 45, the Port Costa
   approach and McEwen 350 in California Gold and Last Light; fixed chase P95
   under the 16.67 ms budget with VSync off, 45 warmup frames and 600 measured
-  frames. Fill the table below after running `capture_shoulder.gd`.
+  frames.
 
 | Location | Palette | Median | P95 | Screenshot |
 | --- | --- | ---: | ---: | --- |
-| Carquinez 45 | California Gold |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-gold.jpg) |
-| Carquinez 45 | Last Light |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-last-light.jpg) |
-| Port Costa 329 | California Gold |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-gold.jpg) |
-| Port Costa 329 | Last Light |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-last-light.jpg) |
-| McEwen 350 | California Gold |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-gold.jpg) |
-| McEwen 350 | Last Light |  |  | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-last-light.jpg) |
+| Carquinez 45 | California Gold | 5.54 ms | 6.78 ms | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-gold.jpg) |
+| Carquinez 45 | Last Light | 5.54 ms | 6.85 ms | [Screenshot](art/shots/carquinez/shoulder-v3-carquinez-last-light.jpg) |
+| Port Costa 329 | California Gold | 3.60 ms | 4.83 ms | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-gold.jpg) |
+| Port Costa 329 | Last Light | 3.65 ms | 4.85 ms | [Screenshot](art/shots/carquinez/shoulder-v3-port-costa-last-light.jpg) |
+| McEwen 350 | California Gold | 5.13 ms | 6.02 ms | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-gold.jpg) |
+| McEwen 350 | Last Light | 4.77 ms | 5.89 ms | [Screenshot](art/shots/carquinez/shoulder-v3-mcewen-last-light.jpg) |
 
 Reproduce the captures after importing the M1 assets.
 
@@ -200,10 +200,34 @@ godot --headless --path game --fixed-fps 120 --script tests/test_gravel_pull.gd
 godot --headless --path game --fixed-fps 120 --script tests/test_offroad.gd
 ```
 
-### Verification
+### Verification (2026-12-31)
 
-Pending Godot headless runs on the NVIDIA T500 (Godot not available in this
-session). Python: `tools/tests/test_build_terrain.py` (46 tests) and
-`tools/tests/test_clearance.py` pass; `build_terrain.py --apron-m 1.25 --apron-offset-m 0.0`
-reproduces the v2 mesh (353,082 vertices, 703,752 triangles, −38.0 m to 273.9 m)
-with the apron band carved to road height exactly.
+Merged main at `e4558ad` before testing. Python passed all 126 tests,
+including the real-route apron carving checks. Godot 4.5.1 passed 24 of
+26 headless scripts. `test_offroad` passed. Asphalt, front-right gravel,
+right-pair gravel, all-gravel and all-grass stops measured 34.77, 37.24,
+38.55, 41.32 and 45.44 m, respectively. Right-pair gravel peak braking
+yaw was 10.66° (limit 15°).
+
+`test_wheel_height` measured steps of 0.1461 m at station 231 and
+0.1949 m at station 461, both at the 3.50 m asphalt edge. The worst
+step exceeds the 0.02 m limit, so wheel-contact continuity fails
+acceptance. `test_burnout` also failed its output-count assertion with
+0 front and 6 rear smoke emissions. The same failure and counts
+reproduced on main at `e4558ad`.
+
+The terrain rebuilt from the cached SRTM tile with a 1.25 m apron and
+zero apron offset. It had 353,082 vertices and 703,752 triangles, with
+elevations from −38.0 m to 273.9 m. The 7.342 km shoulder had 51,230
+vertices and 81,952 triangles, and the scene placed 2,812 gravel rocks.
+
+All six 1280×720 captures met the 16.67 ms budget on the NVIDIA T500
+using the Compatibility renderer. Worst P95 was 6.85 ms. The capture
+exited successfully and emitted an ObjectDB leak warning during shutdown.
+
+The gravel rocks are visible at all three sites in both palettes.
+McEwen has the most convincing feathered edge, especially on the left.
+Carquinez and Port Costa still have sections where the shoulder reads
+as a narrow dark lip or an abruptly clipped strip. These chase views
+do not cover the route endpoints, so endpoint taper remains visually
+unverified.
