@@ -231,3 +231,43 @@ Carquinez and Port Costa still have sections where the shoulder reads
 as a narrow dark lip or an abruptly clipped strip. These chase views
 do not cover the route endpoints, so endpoint taper remains visually
 unverified.
+
+### Contact and burnout follow-up
+
+The 7.5 m terrain grid cannot resolve a 1.25 m shoulder across changes in
+grade. Build the shoulder contact surface from the imported road edge
+vertices, carrying road height across the gravel width and easing it back
+to the carved terrain outside the gravel band. Verify both road edges at
+the first, middle and last stations within the existing 0.02 m limit.
+Keep surface classification and the coupe smoke-volume tuning in effect.
+
+The standing RWD burnout must emit repeatedly from both rear tires and
+emit zero front puffs at the tuned smoke volume. Compare the failure
+against the old coupe yield to isolate the obsolete count threshold.
+
+The follow-up passed all 126 Python tests and 26 Godot scripts. The
+largest wheel-height step was 0.0094 m across both sides of stations
+0, 231 and 461, below the 0.02 m limit. The terrain-only check verified
+1,712 grid samples with a worst height error of 0.00039 m. The contact
+mesh extends 3 m beyond the apron to blend into the original heightmap.
+Godot built the road and terrain collision in 145.3 ms in the
+wheel-height test. In `test_offroad`, the right-pair gravel stop was
+38.55 m with 10.66° peak yaw.
+
+An A/B run with the original burnout assertion and old coupe yield
+(0.52) produced 0 front and 102 rear emissions and passed. The current
+0.13 yield produced 0 front and 6 rear emissions under the same launch
+conditions. The assertion now requires at least two emissions per rear
+tire and zero front emissions, preserving the current smoke tuning.
+
+The six follow-up captures ran on the NVIDIA T500 with VSync off.
+Worst P95 was 7.41 ms against 16.67 ms. The gravel band reads more
+evenly at all three sites, with a thin dark seam still visible near
+the right-hand Carquinez bend in California Gold. The capture still
+emits an ObjectDB leak warning at shutdown.
+
+| Location | California Gold median / P95 | Last Light median / P95 |
+| --- | ---: | ---: |
+| Carquinez 45 | 5.69 / 7.41 ms | 5.65 / 7.33 ms |
+| Port Costa 329 | 3.77 / 4.98 ms | 3.65 / 5.05 ms |
+| McEwen 350 | 5.08 / 6.26 ms | 4.96 / 6.73 ms |
