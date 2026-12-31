@@ -75,8 +75,13 @@ func _add_row(surface: SurfaceTool, car: ArcadeCar, edge: Vector3, opposite: Vec
 		var point := edge + outward * (WIDTH * across)
 		if col > 0:
 			var ground := car.sample_terrain_height(point.x, point.z, true)
-			var slope := lerpf(edge.y, ground, smoothstep(0.0, 0.65, across))
-			point.y = maxf(ground, slope) + TERRAIN_CLEARANCE
+			# Widen the blend across the full apron width so road height is
+			# carried to the outer edge, then feather the clearance to zero so
+			# the apron edge sits at terrain height (continuous wheel contact).
+			var blend := smoothstep(0.0, 1.0, across)
+			var slope := lerpf(edge.y, ground, blend)
+			var clearance := TERRAIN_CLEARANCE * (1.0 - across)
+			point.y = maxf(ground, slope) + clearance
 		surface.set_uv(Vector2(distance, across))
 		surface.add_vertex(point)
 
