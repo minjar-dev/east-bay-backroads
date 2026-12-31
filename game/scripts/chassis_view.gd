@@ -10,6 +10,7 @@ var feedback := preload("res://scripts/traction_feedback.gd").new()
 var tire_audio := preload("res://scripts/traction_audio.gd").new()
 var traction_hud := preload("res://scripts/traction_hud.gd").new()
 @export_range(0, 1, .05) var rumble_strength := 1.0
+@export var smoke_archetype := "current-coupe"
 
 func _ready() -> void:
 	top_level = true
@@ -20,6 +21,7 @@ func _ready() -> void:
 	camera.fov = 60
 	add_child(effects)
 	effects.setup(camera)
+	effects.configure_smoke(smoke_archetype, car.mass)
 	add_child(tire_audio)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)

@@ -2,6 +2,7 @@ extends SceneTree
 
 # Review and profiling use the real car, tires and camera on the M1 route.
 # Route © OpenStreetMap contributors.
+const SmokeProfiles := preload("res://scripts/smoke_profiles.gd")
 const Chassis := preload("res://scripts/chassis.gd")
 const View := preload("res://scripts/chassis_view.gd")
 const DT := 1.0 / 120
@@ -13,6 +14,7 @@ var view: View
 var start: Transform3D
 var tick := 0
 var modulated := false
+var smoke_profile := ""
 var rear_drive := "--rwd" in OS.get_cmdline_user_args()
 
 func _initialize() -> void:
@@ -23,12 +25,22 @@ func run() -> void:
 		push_error("Use a rendered 1280×720 window")
 		quit(1)
 		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--smoke-profile="):
+			smoke_profile = arg.trim_prefix("--smoke-profile=")
+			if not SmokeProfiles.VEHICLES.has(smoke_profile):
+				push_error("Unknown smoke profile: " + smoke_profile)
+				quit(1)
+				return
+			rear_drive = true
 	var world := preload("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	car = world.get_node("car") as Chassis
 	view = root.get_camera_3d().get_parent() as View
 	if rear_drive:
 		car.powertrain.front_share = 0.0
+	if not smoke_profile.is_empty():
+		view.effects.configure_smoke(smoke_profile)
 	start = car.transform
 	view.set_physics_process(false)
 	physics_frame.connect(replay)
@@ -84,6 +96,9 @@ func capture(label: String, launch_tick: int) -> bool:
 	if rear_drive:
 		file = "res://../docs/art/shots/carquinez/smoke-scale-rwd.png"
 		print("RWD cumulative puffs FL/FR/RL/RR: ", fx.emissions)
+	if not smoke_profile.is_empty():
+		file = "res://../docs/art/shots/carquinez/smoke-physics-" + smoke_profile + ".png"
+		print("Smoke profile: ", smoke_profile)
 	var saved := root.get_texture().get_image().save_png(file) == OK
 	var spinning := fx.puff_count > 0 and fx.mark_count > 0
 	var hooked := peak_slip < .20 and fx.puff_count == 0
