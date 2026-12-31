@@ -1,6 +1,7 @@
 extends Node3D
 
 const ArcadeCar := preload("res://scripts/car.gd")
+const DriveCamera := preload("res://scripts/drive_camera.gd")
 @export var use_cel_shader: bool = true
 @export var show_roadside: bool = true
 
@@ -99,6 +100,7 @@ func _spawn_car() -> void:
 	car.add_child(car_mesh)
 
 	add_child(car)
+	car.chase_camera.view_changed.connect(_update_status)
 
 func _add_environment() -> void:
 	# WorldEnvironment: procedural sky + fog (California Gold).
@@ -166,6 +168,9 @@ func _update_status() -> void:
 		"chassis" if arcade else "arcade", "Gold" if last_light else "Last Light"]
 	if not arcade:
 		status.text += "    R · reset    T · spin"
+	var camera := get_viewport().get_camera_3d() as DriveCamera
+	if camera != null:
+		status.text += "    C / R3 · %s" % camera.view_name()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -250,5 +255,7 @@ func _start_chassis() -> void:
 	remove_child(old)
 	old.queue_free()
 	add_child(body)
-	body.add_child(preload("res://scripts/chassis_view.gd").new())
+	var view := preload("res://scripts/chassis_view.gd").new()
+	body.add_child(view)
+	view.camera.view_changed.connect(_update_status)
 	_update_status()
