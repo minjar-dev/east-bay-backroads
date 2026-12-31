@@ -5,6 +5,10 @@ const WIDTH := 1.25
 const STATION_SPACING := 1.5
 const ACROSS_STEPS := 4
 const TERRAIN_CLEARANCE := 0.04
+const RUNOUT_STEPS := 4
+const RUNOUT_WIDTH := 3.0
+
+var contact_shape: ConcavePolygonShape3D
 
 func build(road: MeshInstance3D, car: ArcadeCar, cel: bool) -> void:
 	if car.heights.is_empty() or car.centerline.size() < 2:
@@ -42,6 +46,14 @@ func build(road: MeshInstance3D, car: ArcadeCar, cel: bool) -> void:
 	_build_strip(surface, car, right, left, distances, steps, stations, true)
 	surface.generate_normals()
 	mesh = surface.commit()
+
+	# Follow the asphalt grade across the apron, then merge into the
+	# heightmap beyond it. A heightmap cell is wider than the apron.
+	var contact := SurfaceTool.new()
+	contact.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_build_strip(contact, car, left, right, distances, steps, 0, false, true)
+	_build_strip(contact, car, right, left, distances, steps, stations, true, true)
+	contact_shape = contact.commit().create_trimesh_shape()
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/gravel_shoulder.gdshader")
@@ -55,39 +67,38 @@ func build(road: MeshInstance3D, car: ArcadeCar, cel: bool) -> void:
 
 func _build_strip(surface: SurfaceTool, car: ArcadeCar, edge: PackedVector3Array,
 		opposite: PackedVector3Array, distances: PackedFloat32Array, steps: PackedInt32Array,
-		first_row: int, reverse_winding: bool) -> void:
+		first_row: int, reverse_winding: bool, contact := false) -> void:
 	var row := first_row
+	var columns := ACROSS_STEPS + 1 + (RUNOUT_STEPS if contact else 0)
 	for i in steps.size():
 		for step in steps[i]:
 			var t := float(step) / steps[i]
 			var point := edge[i].lerp(edge[i + 1], t)
 			var other := opposite[i].lerp(opposite[i + 1], t)
-			_add_row(surface, car, point, other, lerpf(distances[i], distances[i + 1], t))
-			_add_quad_indices(surface, row, reverse_winding)
+			_add_row(surface, car, point, other, lerpf(distances[i], distances[i + 1], t), columns, contact)
+			_add_quad_indices(surface, row, columns, reverse_winding)
 			row += 1
-	_add_row(surface, car, edge[-1], opposite[-1], distances[-1])
+	_add_row(surface, car, edge[-1], opposite[-1], distances[-1], columns, contact)
 
 func _add_row(surface: SurfaceTool, car: ArcadeCar, edge: Vector3, opposite: Vector3,
-		distance: float) -> void:
+		distance: float, columns: int, contact: bool) -> void:
 	var outward := Vector3(edge.x - opposite.x, 0.0, edge.z - opposite.z).normalized()
-	for col in ACROSS_STEPS + 1:
-		var across := float(col) / ACROSS_STEPS
-		var point := edge + outward * (WIDTH * across)
-		if col > 0:
+	for col in columns:
+		var across := minf(float(col) / ACROSS_STEPS, 1.0)
+		var runout := maxf(float(col - ACROSS_STEPS) / RUNOUT_STEPS, 0.0)
+		var point := edge + outward * (WIDTH * across + RUNOUT_WIDTH * runout)
+		if runout > 0.0:
 			var ground := car.sample_terrain_height(point.x, point.z, true)
-			# Widen the blend across the full apron width so road height is
-			# carried to the outer edge, then feather the clearance to zero so
-			# the apron edge sits at terrain height (continuous wheel contact).
-			var blend := smoothstep(0.0, 1.0, across)
-			var slope := lerpf(edge.y, ground, blend)
-			var clearance := TERRAIN_CLEARANCE * (1.0 - across)
-			point.y = maxf(ground, slope) + clearance
+			# Finish below the terrain face so the two surfaces overlap.
+			point.y = lerpf(edge.y, ground - 0.03, smoothstep(0.0, 1.0, runout))
+		elif not contact and col > 0:
+			var ground := car.sample_terrain_height(point.x, point.z, true)
+			point.y = maxf(edge.y, ground) + TERRAIN_CLEARANCE * (1.0 - across)
 		surface.set_uv(Vector2(distance, across))
 		surface.add_vertex(point)
 
-func _add_quad_indices(surface: SurfaceTool, row: int, reverse_winding: bool) -> void:
-	var columns := ACROSS_STEPS + 1
-	for col in ACROSS_STEPS:
+func _add_quad_indices(surface: SurfaceTool, row: int, columns: int, reverse_winding: bool) -> void:
+	for col in columns - 1:
 		var a := row * columns + col
 		var b := a + 1
 		var c := a + columns

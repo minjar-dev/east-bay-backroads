@@ -21,6 +21,10 @@ func run() -> void:
 	var space := world.get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.new()
 	query.collision_mask = 1
+	# A nearby bend can put an apron over these grid samples. Query the
+	# heightmap beneath it so this still checks both grid triangles.
+	var apron := world.get_node("terrain/ShoulderContact") as StaticBody3D
+	query.exclude = [apron.get_rid()]
 	var samples := 0
 	var worst := 0.0
 	for point in route:
