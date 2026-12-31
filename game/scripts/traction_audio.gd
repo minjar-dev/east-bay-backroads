@@ -3,11 +3,12 @@ extends Node
 # Two continuous procedural layers avoid retriggered one-shots.
 var scrub_player := AudioStreamPlayer.new()
 var squeal_player := AudioStreamPlayer.new()
+var crunch_player := AudioStreamPlayer.new()
 var phase := 0.0
 var noise_state := 0x13579bdf
 
 func _ready() -> void:
-	for player in [scrub_player, squeal_player]:
+	for player in [scrub_player, squeal_player, crunch_player]:
 		var stream := AudioStreamGenerator.new()
 		stream.mix_rate = 22050
 		stream.buffer_length = .12
@@ -15,9 +16,11 @@ func _ready() -> void:
 		add_child(player)
 		player.play()
 
-func step(feedback, dt: float) -> void:
+func step(feedback, speed: float, dt: float) -> void:
 	_fill(scrub_player, feedback.scrub, 105.0 + 85.0 * feedback.scrub, false, dt)
 	_fill(squeal_player, feedback.squeal, 430.0 + 310.0 * feedback.squeal, true, dt)
+	var crunch_pitch := 180.0 + 260.0 * clampf(speed / 25.0, 0.0, 1.0)
+	_fill(crunch_player, feedback.crunch, crunch_pitch, false, dt)
 
 func _fill(player: AudioStreamPlayer, level: float, hz: float, tonal: bool, _dt: float) -> void:
 	var playback := player.get_stream_playback() as AudioStreamGeneratorPlayback

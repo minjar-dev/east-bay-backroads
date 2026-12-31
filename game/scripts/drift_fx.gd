@@ -30,6 +30,7 @@ var enabled := "--no-drift-fx" not in OS.get_cmdline_user_args()
 var intensity := 0.0
 var previous := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 var cooldown := [0.0, 0.0, 0.0, 0.0]
+var dust_cooldown := [0.0, 0.0, 0.0, 0.0]
 var smoke: CelSmoke
 var smoke_scale := SmokeProfiles.scale_for(SmokeProfiles.DEFAULT)
 var puff_count: int:
@@ -129,6 +130,28 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 				_mark(last, point, w.normal, mark_density)
 				previous[i] = point
 
+		if not w.contact or w.load_n <= 0:
+			cooldown[i] = 0.0
+			dust_cooldown[i] = 0.0
+			continue
+
+		var outward := car_basis.x.slide(w.normal).normalized() * (-1 if i % 2 == 0 else 1)
+		var rearward := car_basis.z.slide(w.normal).normalized()
+		var drift := rearward * (1.6 - .46 * forward)
+		if w.tire.surface == "gravel":
+			cooldown[i] = 0.0
+			if forward >= 5.0:
+				var angle := absf(w.tire.angle_deg)
+				var dust := smoothstep(4.0, 20.0, angle) * smoothstep(400.0, 4000.0, ContactFX.lateral_work(w))
+				if dust > 0:
+					dust_cooldown[i] -= dt
+					if dust_cooldown[i] <= 0:
+						smoke.emit(point, outward, w.normal, drift, dust * .5, smoke_scale, true)
+						emissions[i] += 1
+						dust_cooldown[i] = lerpf(.45, .10, dust)
+			continue
+		dust_cooldown[i] = 0.0
+
 		var tread_mps := w.tire.omega * Chassis.Tire.R
 		var slip_power := absf(w.tire.force.x * (tread_mps - w.velocity.x))
 		var powered_smoke := smoothstep(.20, .75, spin) * smoothstep(600.0, 12500.0, slip_power)
@@ -143,9 +166,6 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 			continue
 		cooldown[i] -= dt
 		if cooldown[i] <= 0:
-			var outward := car_basis.x.slide(w.normal).normalized() * (-1 if i % 2 == 0 else 1)
-			var rearward := car_basis.z.slide(w.normal).normalized()
-			var drift := rearward * (1.6 - .46 * forward)
 			smoke.emit(point, outward, w.normal, drift, smoke_density, smoke_scale)
 			emissions[i] += 1
 			var rate := minf(60.0, lerpf(3.3, 50.0, smoke_density) * smoke_scale) * axle_rate
@@ -190,3 +210,4 @@ func clear() -> void:
 	expires.fill(0)
 	previous.fill(Vector3.INF)
 	cooldown.fill(0.0)
+	dust_cooldown.fill(0.0)

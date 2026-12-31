@@ -62,3 +62,83 @@ All 122 Python tests passed with the real-road fixture enabled. All 23
 headless Godot runs passed. The arcade replay completed all 462 points at
 tick 52,228 with 2.236 m peak lateral error and 0.008 mm peak wheel contact
 error.
+
+## Shoulder v2 — worn gravel apron with physics (branch world/shoulder-2)
+
+The v2 apron keeps the 1.25 m geometry on each side of the asphalt but changes
+how it reads and behaves:
+
+- **Visual**: the inner edge at the asphalt is softly blended in, the outer
+  blend is widened and broken up with world-position noise so the edge reads as
+  worn gravel rather than a straight stripe. Both California Gold and Last
+  Light palettes are supported via the existing F4 toggle.
+- **Physics**: the apron classifies as the `gravel` surface type
+  (`chassis.gd` `surface_at()`, band extended to `half_width + 1.25`). Gravel
+  grip is 0.83x asphalt. Extra rolling resistance is 0.115 on gravel and
+  0.130 on grass, so one wheel on gravel produces measurable pull and drag.
+- **Feedback**: gravel contact raises light dust puffs (`drift_fx.gd`, no
+  tread marks) and a crunch audio layer (`traction_audio.gd` driven by
+  `traction_feedback.gd` `crunch`).
+
+### Acceptance
+
+- `surface_at` returns "gravel" at 0.25/0.65/1.0/1.25 m beyond the asphalt edge
+  and "grass" at 1.5 m (see `game/tests/test_gravel_apron.gd`).
+- Asphalt, gravel and grass have strictly descending tire capacity and
+  steady lateral force at 8° of slip. Peak yaw in the 60 mph ABS stop with
+  both right wheels on gravel stays below 15° (see `game/tests/test_tire.gd`
+  and `game/tests/test_offroad.gd`).
+- One wheel on gravel yaws at least 2 deg and loses more speed than the
+  all-asphalt baseline (see `game/tests/test_gravel_pull.gd`).
+- Gravel emits dust puffs without tread marks, and gravel contact raises
+  crunch feedback (see `game/tests/test_drift_fx.gd` and
+  `game/tests/test_traction_feedback.gd`).
+- Capture matched 1280×720 chassis chase views at Carquinez 45, the Port Costa
+  approach and McEwen 350 in California Gold and Last Light; fixed chase P95
+  under the 16.67 ms budget with VSync off, 45 warmup frames and 600 measured
+  frames. Fill the table below after running `capture_shoulder.gd`.
+
+| Location | Palette | Median | P95 | Screenshot |
+| --- | --- | ---: | ---: | --- |
+| Carquinez 45 | California Gold | 5.54 ms | 6.74 ms | [Screenshot](art/shots/carquinez/shoulder-v2-carquinez-gold.jpg) |
+| Carquinez 45 | Last Light | 5.53 ms | 6.71 ms | [Screenshot](art/shots/carquinez/shoulder-v2-carquinez-last-light.jpg) |
+| Port Costa 329 | California Gold | 3.86 ms | 4.97 ms | [Screenshot](art/shots/carquinez/shoulder-v2-port-costa-gold.jpg) |
+| Port Costa 329 | Last Light | 3.64 ms | 4.80 ms | [Screenshot](art/shots/carquinez/shoulder-v2-port-costa-last-light.jpg) |
+| McEwen 350 | California Gold | 5.17 ms | 6.00 ms | [Screenshot](art/shots/carquinez/shoulder-v2-mcewen-gold.jpg) |
+| McEwen 350 | Last Light | 4.89 ms | 5.93 ms | [Screenshot](art/shots/carquinez/shoulder-v2-mcewen-last-light.jpg) |
+
+Reproduce the captures after importing the M1 assets.
+
+```powershell
+godot --path game --disable-vsync --resolution 1280x720 --script tests/capture_shoulder.gd
+godot --headless --path game --script tests/test_gravel_shoulder.gd
+godot --headless --path game --script tests/test_tire.gd
+godot --headless --path game --script tests/test_gravel_apron.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_gravel_pull.gd
+godot --headless --path game --fixed-fps 120 --script tests/test_offroad.gd
+godot --headless --path game --script tests/test_drift_fx.gd
+godot --headless --path game --script tests/test_traction_feedback.gd
+```
+
+### Verification (2026-12-31)
+
+Godot 4.5.1, Compatibility renderer, NVIDIA T500. Worst P95 was 6.74 ms
+against the 16.67 ms budget. The 7.342 km shoulder mesh has 51,230
+vertices and 81,952 triangles.
+
+The 0.83 gravel grip retune reduced right-pair braking yaw from 24.21°
+to 10.66°. At 8° of slip, all-gravel lateral force is 11,783 N between
+asphalt at 14,197 N and grass at 10,647 N.
+
+| Surface | Stop (m) | Peak yaw (°) | Lateral force (N) | Coast speed (m/s) |
+| --- | ---: | ---: | ---: | ---: |
+| Asphalt | 34.77 | 0.00 | 14,197 | 25.417 |
+| Front right gravel | 37.24 | 6.40 | 13,516 | 24.826 |
+| Right pair gravel | 38.55 | 10.66 | 12,990 | 24.440 |
+| All gravel | 41.32 | 0.00 | 11,783 | 23.332 |
+| All grass | 45.44 | 0.00 | 10,647 | 23.061 |
+
+In the two-second coast check, one rear wheel on gravel peaked at 2.13°
+of yaw and lost 1.405 m/s. On asphalt, yaw was 0.00° and speed loss was
+0.976 m/s. With both rear wheels on gravel, yaw was 0.00° and speed loss
+was 1.844 m/s.

@@ -43,5 +43,6 @@ func _initialize() -> void:
 		w.tire.surface = "gravel"
 	for i in 30: f.step(wheels, 1.0 / 120)
 	check(f.smoke < .05, "loose surface has no asphalt smoke")
+	check(f.crunch > 0, "gravel contact raises crunch feedback")
 	print("Traction feedback failures: ", failures)
 	quit(failures)

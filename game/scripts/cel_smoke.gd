@@ -12,6 +12,7 @@ class Puff:
 	var width := 0.0
 	var birth_opacity := 0.0
 	var opacity := 0.0
+	var gravel_dust := false
 	var position := Vector3.ZERO
 	var speed := Vector3.ZERO
 	var normal := Vector3.UP
@@ -40,7 +41,7 @@ func _ready() -> void:
 		mesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 
 func emit(point: Vector3, outward: Vector3, normal: Vector3, drift: Vector3,
-		density: float, smoke_scale: float) -> void:
+		density: float, smoke_scale: float, gravel_dust := false) -> void:
 	var i := next_puff
 	next_puff = (i + 1) % PUFFS
 	var puff := puffs[i]
@@ -48,6 +49,7 @@ func emit(point: Vector3, outward: Vector3, normal: Vector3, drift: Vector3,
 		live_count += 1
 	var size_scale := sqrt(smoke_scale)
 	puff.age = 0.0
+	puff.gravel_dust = gravel_dust
 	puff.life = lerpf(.28, LIFE, density)
 	puff.birth_width = lerpf(.10, .78, density) * size_scale
 	puff.growth = lerpf(.32, 1.35, density) * size_scale * (1.0 + .16 * cos(i * 5.0))
@@ -92,7 +94,7 @@ func clear() -> void:
 func _write(i: int, puff: Puff) -> void:
 	mesh.set_instance_transform(i, Transform3D(puff.basis.scaled(Vector3.ONE * puff.width), puff.position))
 	# Compatibility packs custom data into normalized bytes.
-	mesh.set_instance_custom_data(i, Color(puff.opacity, puff.width / 8.0, 0.0, 0.0))
+	mesh.set_instance_custom_data(i, Color(puff.opacity, puff.width / 8.0, float(puff.gravel_dust), 0.0))
 
 func _hide(i: int, puff: Puff) -> void:
 	puff.opacity = 0.0

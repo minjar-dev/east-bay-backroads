@@ -56,6 +56,10 @@ Dec 31, 2026 · [Launch verification](m3-burnout.md) extends the severe
 longitudinal overspeed curve to .60 at 2.0 slip and above.
 Combined: friction ellipse. Surfaces: dry asphalt 1.0, worn .95,
 paint .90, gravel .83, dirt .79, grass .75; per-wheel transitions.
+The shoulder v2 retune (2026-12-31) sets extra rolling resistance to .115
+on gravel and .130 on grass. Gravel grip keeps mixed-surface braking yaw
+below 15 degrees, while the rolling resistance produces at least 2 degrees
+of pull in the two-second, one-wheel gravel coast check.
 Dec 30, 2026 · [Split braking results](m3-offroad.md) supersede .60/.55/.45
 after excessive yaw on gravel.
 

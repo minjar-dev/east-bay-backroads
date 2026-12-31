@@ -37,7 +37,7 @@ func run() -> void:
 	check(fx.puff_count == 0 and camera.fov == 60 and not fx.lines.visible, "clean cruise")
 	var rear := tires[2]
 	rear.tire.angle_deg = -20
-	for ground in ["air", "grass", "gravel", "dirt"]:
+	for ground in ["air", "grass", "dirt"]:
 		rear.tire.surface = ground
 		fx.step(DT, 20, tires)
 	rear.tire.surface = "paint"
@@ -50,6 +50,12 @@ func run() -> void:
 	fx.step(DT, 5, tires)
 	fx.step(DT, -30, tires)
 	check(fx.puff_count == 0 and fx.mark_count == 0, "invalid contact or speed")
+	# Gravel raises dust puffs but no tread marks.
+	rear.tire.surface = "gravel"
+	fx.step(DT, 20, tires)
+	check(fx.puff_count > 0 and fx.smoke.puffs[0].gravel_dust and fx.mark_count == 0,
+			"gravel raises dust without tread marks")
+	rear.tire.surface = "paint"
 	fx.step(DT, 25, tires)
 	check(camera.fov > 60 and camera.fov < 66 and fx.lines.visible, "speed effect eases in")
 	rear.point.z -= .5
