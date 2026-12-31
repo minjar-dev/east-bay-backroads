@@ -24,6 +24,26 @@ The [three-exit test](docs/m3-three-exit.md) passed twice each at 30, 60 and 120
 
 The [powertrain check](docs/m3-powertrain.md) repeats these exits with gears and boost and keeps 50 ms tire relaxation. A controller playtest is still needed to judge when the driver can feel the need to lift.
 
+### Handling ease · Dec 31, 2026
+
+Branch `game/handling-ease` from latest main, push, no merge (not yet merged).
+Makes the car slightly easier than current main: yaw inertia cut from 600 to
+480 kg·m² (quicker yaw response, same mass) plus speed-scaled downforce
+(0.8 N per m/s², split 40/60 per axle, added to wheel load and applied at the
+contact patch) for more lateral grip at speed. Traction spectrum and tire
+curves unchanged; the McEwen three-exit must stay distinct.
+
+Tests: `game/tests/test_slalom.gd` (first-to-last gate time + gate misses),
+`game/tests/test_lateral_g.gd` (max lateral g at 15/25/35 m/s), existing
+`test_traction_recovery.gd` (5/5 through 35°, ≥3/5 at 45°),
+`test_three_exit.gd` at 30/60/120 Hz, `test_tires.gd`. Baseline slalom time
+and lateral-g table to be recorded from latest main by Codex on the T500;
+assert slalom is modestly faster with no more misses, high-speed lateral g
+rises within the 0.95–1.10 g band, and recovery/three-exit stay green.
+Frame-pacing budget: fixed-chase P95 under 16.67 ms at 1280×720.
+
+Records `docs/handling-spec.md` (yaw inertia, downforce curve, measurements).
+
 ## Docs / car-specs — light roadster archetype
 
 On `docs/car-specs`, added `docs/cars/light-roadster.md`: a fictional light-roadster archetype inspired by the classic Japanese two-seat roadster (Mazda Miata NA), with sourced real stats (weight, power/torque, gearing, weight distribution, tire sizes, 0–60, braking, dimensions), translated into `docs/handling-spec.md` parameters, burnout/launch character, and interior notes for first-person cam. Sources cited. Branch not merged (James/CC control merges to main).

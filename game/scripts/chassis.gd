@@ -22,6 +22,9 @@ const Powertrain := preload("res://scripts/powertrain.gd")
 @export var powertrain := Powertrain.new()
 @export var drag_n_per_mps2 := .56
 @export var rolling_coefficient := .012
+# Speed-scaled downforce: coefficient * speed^2 newtons, split per axle in
+# proportion to static axle load. Adds grip at speed without adding mass.
+@export_range(0, 5, 0.1) var downforce_n_per_mps2 := 0.8
 var controls := Controls.new()
 var steering := Steering.new()
 var steer_request := 0.0
@@ -65,7 +68,7 @@ func _ready() -> void:
 	powertrain.reset(-linear_velocity.dot(basis.z) / Coupe.R)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3.ZERO
-	inertia = Vector3(2050, 2250, 600)
+	inertia = Vector3(2050, 2250, 480)
 	can_sleep = false
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
@@ -114,6 +117,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var steer := steering.step(steer_request, keyboard_request, Vector2(local.x,local.z).length(),
 			sideslip_deg, state.angular_velocity.dot(pose.basis.y), state.step)
 	var up := pose.basis.y
+	# Speed-scaled downforce (N), split per axle by static load share.
+	var speed := Vector2(local.x, local.z).length()
+	var downforce := downforce_n_per_mps2 * speed * speed
+	var aero_front := downforce * front_share * 0.5
+	var aero_rear := downforce * (1.0 - front_share) * 0.5
 	var space := state.get_space_state()
 	if tires_enabled:
 		var speeds := Vector4(wheels[0].tire.omega, wheels[1].tire.omega,
@@ -156,8 +164,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	for i in 4:
 		var w := wheels[i]
 		if w.contact:
-			w.load_n = maxf(0, w.load_n + (-coupling if i < 2 else coupling))
+			var aero := aero_front if i < 2 else aero_rear
+			w.load_n = maxf(0, w.load_n + (-coupling if i < 2 else coupling) + aero)
 			state.apply_force(w.normal * w.load_n, w.point - pose.origin)
+			# Aerodynamic load transmitted through the tire: pushes the body
+			# down at the contact patch, giving pitch/heave response at speed.
+			state.apply_force(Vector3.DOWN * aero, w.point - pose.origin)
 		var hub := model.hubs[3-i]
 		hub.position.y = Coupe.R + w.compression - w.sag
 		hub.rotation.y = steer if i < 2 else 0.0

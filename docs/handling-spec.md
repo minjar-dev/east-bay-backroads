@@ -66,7 +66,18 @@ after excessive yaw on gravel.
 ## Suspension / weight transfer
 Front 1.9 Hz, rear 2.0 Hz; damping ratio .65/.70; ~48/40 kN/m;
 roll 3-5 deg @1g, pitch 2-4 deg braking, squat 1.5-3 deg.
-Validate load transfer dFz = m*a*h/L (~2580 N @1g braking); no duplicates.
+Yaw inertia 480 kg·m² (was 600) for quicker yaw response without changing
+vehicle mass. Validate load transfer dFz = m*a*h/L (~2580 N @1g braking); no duplicates.
+
+## Speed-scaled downforce
+Aerodynamic downforce = downforce_n_per_mps2 × speed², split per axle in
+proportion to static axle load (40/60) and added to wheel normal load before
+the tire solver, with a matching downward force at each contact patch for
+pitch/heave response. Default coefficient 0.8 N per (m/s)² (~0.05 g at
+30 m/s / 67 mph, ~0.12 g at 100 mph). Tire curves (LAT/LONG knots, friction
+ellipse, 0.92 load exponent) are unchanged, so the traction spectrum and
+post-peak plateau carry over. Downforce is deliberately small at the
+21–29 m/s three-exit speeds so early power can still break loose.
 
 ## Engine / throttle / drivetrain / braking
 Throttle exponent 1.2, deadzone .03, open .08 s close .05 s; keyboard
@@ -108,6 +119,14 @@ gains; 10 30-min intrinsic enjoyment. Full text in design session;
 telemetry overlay required (speed, RPM, gear, inputs, sideslip, yaw,
 g, per-wheel slip/load/compression/utilization, surface, timesteps).
 Parameters exposed in config/inspector, tunable without rewriting sim.
+
+## Measurements (handling ease)
+Slalom time (first-to-last gate, gate misses), max lateral g vs speed
+(15/25/35 m/s steady turns), and recovery success (5/5 through 35°,
+≥3/5 at 45°). Baseline recorded from latest main; target is a modestly
+faster slalom at equal or fewer gate misses, rising high-speed lateral g
+within the 0.95–1.10 g band, and unchanged recovery. The McEwen three-exit
+must stay distinct (cautious < smooth < early, early off-pavement).
 
 ## Priorities
 P0 chassis/contact, suspension/load, nonlinear tires/combined slip,
