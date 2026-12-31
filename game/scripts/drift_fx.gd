@@ -31,6 +31,7 @@ var enabled := "--no-drift-fx" not in OS.get_cmdline_user_args()
 var intensity := 0.0
 var previous := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 var cooldown := [0.0, 0.0, 0.0, 0.0]
+var dust_cooldown := [0.0, 0.0, 0.0, 0.0]
 var puffs: Array[Sprite3D] = []
 var smoke_scale := SmokeProfiles.scale_for(SmokeProfiles.DEFAULT)
 var puff_count := 0
@@ -146,16 +147,27 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 		var powered_smoke := smoothstep(.20, .75, spin) * smoothstep(600.0, 12500.0, slip_power)
 		var tread_factor := lerpf(.65, 1.0, smoothstep(0.0, 24.0, absf(tread_mps)))
 		var smoke_density := maxf(lateral, powered_smoke) * tread_factor
-		if smoke_density <= 0:
+		if smoke_density > 0:
+			cooldown[i] -= dt
+			if cooldown[i] <= 0:
+				var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
+				_emit(point, outward, w.normal, forward, smoke_density)
+				emissions[i] += 1
+				var rate := minf(60.0, lerpf(3.3, 50.0, smoke_density) * smoke_scale)
+				cooldown[i] += 1.0 / rate
+		else:
 			cooldown[i] = 0.0
-			continue
-		cooldown[i] -= dt
-		if cooldown[i] <= 0:
-			var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
-			_emit(point, outward, w.normal, forward, smoke_density)
-			emissions[i] += 1
-			var rate := minf(60.0, lerpf(3.3, 50.0, smoke_density) * smoke_scale)
-			cooldown[i] += 1.0 / rate
+		# Gravel dust: light puffs, no tread marks, separate from asphalt smoke.
+		if w.tire.surface == "gravel" and w.contact and w.load_n > 0 and forward >= 5.0:
+			var angle := absf(w.tire.angle_deg)
+			var dust := smoothstep(4.0, 20.0, angle) * smoothstep(400.0, 4000.0, ContactFX.lateral_work(w))
+			if dust > 0:
+				dust_cooldown[i] -= dt
+				if dust_cooldown[i] <= 0:
+					var outward := camera.global_basis.x * (-1 if i % 2 == 0 else 1)
+					_emit(point, outward, w.normal, forward, dust * 0.5)
+					emissions[i] += 1
+					dust_cooldown[i] = lerpf(0.45, 0.10, dust)
 
 func _emit(point: Vector3, outward: Vector3, normal: Vector3, forward: float, density := 1.0) -> void:
 	var i := next_puff

@@ -49,7 +49,7 @@ func update_feedback(delta: float, speed: float) -> void:
 	effects.step(delta, speed, car.wheels, car.powertrain.front_share)
 	feedback.step(car.wheels, delta)
 	if "--no-tire-audio" not in OS.get_cmdline_user_args():
-		tire_audio.step(feedback, delta)
+		tire_audio.step(feedback, speed, delta)
 	for i in 4:
 		traction_hud.values[i] = car.wheels[i].tire.utilization
 		traction_hud.colors[i] = feedback.utilization_color(traction_hud.values[i])
