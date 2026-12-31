@@ -112,6 +112,10 @@ Frame pacing over the full drive still needs a check.
 - Quiet T500 at 1280×720, 45 warmup and 600 timed frames per sample. Gold drift P95 was 8.47 / 8.61 ms and Last Light was 9.01 / 8.82 ms. Fixed chassis P95 was 6.06 / 6.21 ms Gold and 6.09 / 6.20 ms Last Light. Worst quiet P95 left 7.66 ms under the 16.67 ms budget.
 - All 122 Python tests and 21 headless Godot runs passed, plus both GPU style checks and the live F4 capture. The arcade drive finished 462 points at tick 52,228 with 2.236 m peak lateral error. At 30/60/120 FPS, cautious and smooth reached 24.560 and 25.964 m/s on pavement. Early reached 27.795 m/s with 17 shoulder ticks. A 0.725 s lift kept the exit paved at 24.790 m/s.
 
+### Style / ambience — grass tufts · Dec 30
+
+On `style/ambience`, MultiMesh grass tufts now line the road corridor (golden California Gold palette, vertex wind sway, alpha fade from 150 m to 0 by 230 m). Files: `game/scripts/grass.gd`, `game/assets/grass.gdshader`, `game/scenes/main.tscn`, plus one forwarding line in `game/scripts/main.gd`. Chase-cam CA Gold screenshot saved to `docs/art/shots/carquinez/ambience-gold.png`. Quiet T500 at 1280×720, VSync off, 45 warmup and 600 timed frames: median 6.08 ms, P95 8.22 ms against the 16.67 ms budget. All 122 Python tests pass; three-exit files untouched. Branch not merged (James/CC control merges to main).
+
 ### Open checks
 
 - Drive the full segment. Check for terrain covering the road, height changes off the shoulder and shadow detail in motion.
