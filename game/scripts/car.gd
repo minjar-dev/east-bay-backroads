@@ -40,12 +40,9 @@ var steering := preload("res://scripts/steering.gd").new()
 @onready var panel := Label.new()
 const DriftFX := preload("res://scripts/drift_fx.gd")
 var effects: DriftFX
+var chase_camera: Camera3D
 
 func _ready() -> void:
-	if coupe:
-		effects = DriftFX.new()
-		add_child(effects)
-		effects.setup($camera_pivot/chase_camera)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	panel.position = Vector2(20, 47)
@@ -56,6 +53,24 @@ func _ready() -> void:
 		set_terrain(terrain)
 	else:
 		push_warning("Rebuild terrain with build_terrain.py for off-road height following.")
+	_load_route()
+
+	var pivot := Node3D.new()
+	pivot.name = "camera_pivot"
+	chase_camera = Camera3D.new()
+	chase_camera.name = "chase_camera"
+	# Camera3D starts interpolating when it enters the tree.
+	chase_camera.transform = global_transform.affine_inverse() * _chase_pose()
+	pivot.add_child(chase_camera)
+	add_child(pivot)
+	if coupe:
+		effects = DriftFX.new()
+		add_child(effects)
+		effects.setup(chase_camera)
+	_update_visuals()
+	reset_physics_interpolation()
+
+func _load_route() -> void:
 	# Load road origin from metadata JSON
 	var meta_file: FileAccess = FileAccess.open("res://assets/m1_road.meta.json", FileAccess.READ)
 	var meta_json: String = meta_file.get_as_text()
@@ -107,8 +122,6 @@ func _ready() -> void:
 			yaw = atan2(-heading.x, -heading.z)
 		rotation = Vector3(0.0, yaw, 0.0)
 
-	_update_visuals()
-
 func _physics_process(delta: float) -> void:
 	controls.sample(speed,delta)
 	speed = clampf(controls.arcade_speed(speed,accel_rate,brake_rate,friction,delta),
@@ -135,7 +148,7 @@ func _physics_process(delta: float) -> void:
 func _update_visuals() -> void:
 	if coupe:
 		coupe.fit_to_road(road_height_offset, sample_ground_height)
-	_update_camera()
+	chase_camera.global_transform = _chase_pose()
 
 func sample_terrain_height(x: float, z: float, constrain_contact := false) -> float:
 	if heights.is_empty():
@@ -194,11 +207,9 @@ func sample_ground_height(x: float, z: float) -> float:
 	var ground := sample_terrain_height(x, z, true)
 	return lerpf(road_y, ground, smoothstep(0.0, 1.0, outside))
 
-func _update_camera() -> void:
-	var cam: Camera3D = $camera_pivot/chase_camera
+func _chase_pose() -> Transform3D:
 	# Local +Z is behind the car. Inherit its ground height and heading.
-	cam.position = Vector3(0.0, camera_height - road_height_offset, camera_distance)
-	var eye := cam.global_position
+	var eye := to_global(Vector3(0.0, camera_height - road_height_offset, camera_distance))
 	if not heights.is_empty():
-		cam.global_position.y = maxf(eye.y, sample_terrain_height(eye.x, eye.z, true) + 0.5)
-	cam.look_at(global_position + Vector3.UP)
+		eye.y = maxf(eye.y, sample_terrain_height(eye.x, eye.z, true) + 0.5)
+	return Transform3D(Basis.IDENTITY, eye).looking_at(global_position + Vector3.UP)

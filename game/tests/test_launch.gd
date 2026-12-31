@@ -23,11 +23,27 @@ func tap(code: Key) -> void:
 	await process_frame
 	await process_frame
 
+func check_chase_pose() -> void:
+	var car := current_scene.get_node("car") as Node3D
+	var camera := root.get_camera_3d()
+	if camera == null or not car.is_ancestor_of(camera):
+		check(false, "Inactive chase camera")
+		return
+	var pose := camera.get_camera_transform()
+	var offset := pose.origin - car.global_position
+	var rear := car.global_basis.z
+	rear.y = 0
+	var back := offset.dot(rear.normalized())
+	var aim := pose.basis.z.dot(offset.normalized())
+	check(back >= 5.0 and offset.y >= 1.5, "Chase eye must clear the rear of the car")
+	check(aim > 0.97, "Chase camera must face the car and road ahead")
+	print("Chase eye %.2f m back, %.2f m up" % [back, offset.y])
+
 func check_view(arcade: bool, dusk: bool) -> void:
 	var world := current_scene
 	var car := world.get_node("car")
 	check(car is Arcade if arcade else car is Chassis, "Wrong drive mode")
-	check(car.is_ancestor_of(root.get_camera_3d()), "Inactive chase camera")
+	check_chase_pose()
 	var mode := "ARCADE" if arcade else "CHASSIS"
 	var palette := "LAST LIGHT" if dusk else "GOLD"
 	var hud := ""
@@ -54,6 +70,11 @@ func check_view(arcade: bool, dusk: bool) -> void:
 	check(is_equal_approx(env.fog_sky_affect, 0.0 if dusk else 1.0), "Fog")
 	check(world.get_node("sun").light_color.is_equal_approx(Color("ff936e") if dusk else world.SUN_COLOR), "Sun")
 	check(world.get_node("Roadside").material.get_shader_parameter("last_light") == dusk, "Roadside")
+	var grass := world.get_node_or_null("Grass")
+	if grass != null and grass.built:
+		check(grass.material.get_shader_parameter("last_light") == dusk, "Grass palette")
+		var eye: Vector3 = grass.material.get_shader_parameter("camera_position")
+		check(eye.distance_to(root.get_camera_3d().global_position) < 0.10, "Grass follows the active chase camera")
 	for group in ["terrain", "road"]:
 		var mesh := world.get_node(group).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var param := "grass_color" if group == "terrain" else "base_color"
@@ -80,8 +101,13 @@ func run() -> void:
 		push_error("Incorrect launch mode")
 		quit(1)
 		return
+	check_chase_pose()
+	var grass := world.get_node_or_null("Grass")
+	check(grass != null and grass.built, "Grass must build before the launch car can change")
+	var grass_instances: MultiMesh = grass.multimesh if grass != null else null
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
+		check_chase_pose()
 		print("First draw at ", Time.get_ticks_msec(), " ms")
 	await process_frame
 	await process_frame
@@ -103,6 +129,7 @@ func run() -> void:
 	check(world.get_node("car") == second, "F4 replaced second car")
 	await tap(KEY_F3)
 	check_view(arcade, dusk)
+	check(grass_instances != null and grass.multimesh == grass_instances, "F3 rebuilt Grass")
 	check(count > 0 and world.find_children("*", "StaticBody3D", true, false).size() == count, "Collision duplication")
 	# Exercise the live camera after both mode and palette round trips.
 	var active := world.get_node("car")
