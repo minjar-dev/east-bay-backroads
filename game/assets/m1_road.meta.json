@@ -1,0 +1,12 @@
+{
+  "origin_lat": 38.0515937,
+  "origin_lon": -122.208684,
+  "width_m": 7.0,
+  "point_count": 2265,
+  "vertex_count": 4530,
+  "triangle_count": 4528,
+  "length_km": 7.362,
+  "input_length_km": 7.322,
+  "length_within_2pct": true,
+  "elevation_source": "AWS skadi SRTM"
+}

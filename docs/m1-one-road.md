@@ -3,6 +3,12 @@
 Goal: prove the pipeline on a single road before building game systems.
 
 ## Scope
+0. `tools/smooth_road.py` — fit a centripetal Catmull-Rom spline through the
+   fetched centerline, clamp the endpoints so the real route start/end are
+   preserved exactly, adaptively resample with denser stations in curves and
+   uniform spacing on straights (~5 m base), smooth the elevation profile, and
+   save a smoothed GeoJSON in place. Print: point count, original vs smoothed
+   length (must stay within 2%), elevation range.
 1. `tools/fetch_road.py` — given road names + bounding box, query Overpass for
    drivable ways, stitch into one ordered centerline, save GeoJSON to `data/`.
    Print: point count, total length (km), bounding box.
@@ -14,6 +20,10 @@ Goal: prove the pipeline on a single road before building game systems.
    Print: vertex/triangle counts, length check vs step 1 (must match within 2%).
 4. Godot scene: load ribbon mesh, flat ground plane, placeholder car
    (VehicleBody3D or simple kinematic), chase camera, drive the road.
+
+Smoothing preserves the real route endpoints and total length within ±2% and
+feeds the same downstream artifacts (ribbon, gravel apron, contact collider)
+without changing any handling or tire parameters.
 
 ## Definition of done
 - All three scripts run back-to-back on the M1 segment from a clean checkout.

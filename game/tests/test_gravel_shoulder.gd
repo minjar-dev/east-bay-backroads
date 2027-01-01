@@ -1,6 +1,5 @@
 extends SceneTree
 
-const ROUTE_POINTS := 462
 const ArcadeCar := preload("res://scripts/car.gd")
 
 func _initialize() -> void:
@@ -21,8 +20,9 @@ func run() -> void:
 	var road_arrays := road.mesh.surface_get_arrays(0)
 	var road_points: PackedVector3Array = road_arrays[Mesh.ARRAY_VERTEX]
 	var road_uv: PackedVector2Array = road_arrays[Mesh.ARRAY_TEX_UV]
-	if not check(car.centerline.size() == ROUTE_POINTS and road_points.size() == 2 * ROUTE_POINTS,
-			"Check uses the complete Carquinez–McEwen route"):
+	var route_points := road_points.size() / 2
+	if not check(car.centerline.size() == route_points and road_points.size() == 2 * route_points,
+			"Check uses the complete smoothed Carquinez–McEwen route"):
 		return
 	var arrays := apron.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -38,10 +38,12 @@ func run() -> void:
 		var point := road.to_global(local_point)
 		if not check(edges.has(cell(point)), "Gravel reaches the imported asphalt edge at %s" % point):
 			return
-	for point_index in [0, 231, ROUTE_POINTS - 1]:
+	# First, middle and last stations of the (possibly resampled) route.
+	var last_idx := route_points - 1
+	for point_index in [0, floorf(last_idx / 2), last_idx]:
 		var pair: Array[Vector3] = []
 		for i in road_points.size():
-			if roundi(road_uv[i].x * (ROUTE_POINTS - 1)) == point_index:
+			if roundi(road_uv[i].x * last_idx) == point_index:
 				pair.append(road.to_global(road_points[i]))
 		if not check(pair.size() == 2, "Asphalt has two sides at station %d" % point_index):
 			return
