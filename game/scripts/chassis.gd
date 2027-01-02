@@ -3,6 +3,9 @@ extends RigidBody3D
 # Local origin is the center of mass. Wheel order FL, FR, RL, RR.
 const Coupe := preload("res://scripts/coupe.gd")
 const G := 9.81
+const Catalog := preload("res://scripts/car_catalog.gd")
+const ArchetypeModel := preload("res://scripts/archetype_model.gd")
+@export var car_id := Catalog.DEFAULT
 @export var front_share := 0.57
 @export var com_height := 0.5
 @export var frequency_hz := Vector2(1.9, 2.0)
@@ -59,24 +62,37 @@ class Wheel:
 		return maxf(0, tire.ratio * drive_direction)
 
 var wheels: Array[Wheel] = []
-var model := Coupe.new()
+var model: Coupe
+var tire_radius := Coupe.R
+var wheelbase := Coupe.BASE
+var track := Coupe.TRACK
+var launch_grip := 0.0
+
+static func model_for(id: String) -> Coupe:
+	if id == Catalog.DEFAULT or id not in Catalog.SPECS:
+		return Coupe.new()
+	return ArchetypeModel.new(id, Catalog.spec(id))
 
 func _ready() -> void:
 	mass = 1325.0
-	powertrain.reset(-linear_velocity.dot(basis.z) / Coupe.R)
+	inertia = Vector3(2050, 2230, 600)
+	if car_id != Catalog.DEFAULT and car_id in Catalog.SPECS:
+		_apply_archetype(Catalog.spec(car_id))
+	if model == null:
+		model = model_for(car_id)
+	powertrain.reset(-linear_velocity.dot(basis.z) / tire_radius)
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3.ZERO
-	inertia = Vector3(2050, 2230, 600)
 	can_sleep = false
 	linear_damp_mode = DAMP_MODE_REPLACE
 	angular_damp_mode = DAMP_MODE_REPLACE
 	linear_damp = 0
 	angular_damp = 0
 	collision_layer = 2
-	var midpoint := Coupe.BASE * (front_share - 0.5)
+	var midpoint := wheelbase * (front_share - 0.5)
 	var hull := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.65, 0.75, 3.95)
+	box.size = Vector3(1.65 * track / Coupe.TRACK, .75, 3.95 * wheelbase / Coupe.BASE)
 	hull.shape = box
 	hull.position = Vector3(0, 0.06, midpoint)
 	add_child(hull)
@@ -94,14 +110,53 @@ func _ready() -> void:
 		w.tire.mu = peak_mu
 		w.tire.exponent = load_exponent
 		w.tire.inertia = wheel_inertia
-		w.tire.omega = -linear_velocity.dot(basis.z) / Coupe.R
-		w.mount = Vector3(Coupe.TRACK * (-0.5 if i%2 == 0 else 0.5), 0,
-				midpoint + Coupe.BASE * (axle - 0.5))
+		w.tire.radius = tire_radius
+		w.tire.omega = -linear_velocity.dot(basis.z) / tire_radius
+		w.mount = Vector3(track * (-0.5 if i%2 == 0 else 0.5), 0,
+				midpoint + wheelbase * (axle - 0.5))
 		w.spring = corner_mass * omega * omega
 		w.damper = 2 * damping_ratio[axle] * corner_mass * omega
 		w.sag = corner_mass * G / w.spring
 		w.ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.DOWN, 1, [get_rid()])
 		wheels.append(w)
+
+func _apply_archetype(spec: Dictionary) -> void:
+	mass = spec.mass
+	front_share = spec.front_weight
+	com_height = spec.com_height
+	frequency_hz = spec.spring_hz
+	launch_grip = spec.get("launch_grip", 0.0)
+	peak_mu = spec.grip
+	downforce_n_per_mps2 = spec.downforce
+	drag_n_per_mps2 = spec.drag
+	wheelbase = spec.wheelbase
+	tire_radius = spec.radius
+	track = spec.track
+	wheel_inertia *= tire_radius ** 2 / Coupe.R ** 2
+	var size_ratio := wheelbase / Coupe.BASE
+	inertia *= (mass / 1325.0) * size_ratio ** 2 * float(spec.inertia_scale)
+	powertrain.tire_radius = tire_radius
+	powertrain.front_share = spec.front_drive
+	powertrain.turbo_share = spec.get("turbo", 0.0)
+	powertrain.ratios = PackedFloat32Array(spec.gears)
+	powertrain.final_drive = spec.final_drive
+	powertrain.launch_clutch_s = spec.clutch
+	powertrain.full_throttle_launch_rpm = spec.launch_rpm
+	powertrain.service_nm *= mass / 1325.0
+	powertrain.brake_bias = lerpf(front_share, .75, .42)
+	var engine: Array = spec.engine
+	var torque: float = engine[0]
+	var torque_rpm: float = engine[1]
+	var power_rpm: float = engine[2]
+	var power_torque := float(spec.kw) * 1000.0 * Powertrain.RPM_PER_RAD / power_rpm
+	powertrain.redline = engine[3]
+	powertrain.curve = [
+		Vector2(1000, torque * float(spec.get("low_end", .60))),
+		Vector2(lerpf(1000, torque_rpm, .64), torque * float(spec.get("low_end", .60) + .20)),
+		Vector2(torque_rpm, torque),
+		Vector2(power_rpm, power_torque),
+		Vector2(powertrain.redline, power_torque * .86),
+	]
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	# Discard the last pre-reset contact impulse still queued by the physics server.
@@ -123,7 +178,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if tires_enabled:
 		var speeds := Vector4(wheels[0].tire.omega, wheels[1].tire.omega,
 				wheels[2].tire.omega, wheels[3].tire.omega)
-		powertrain.step(controls, speeds, state.step, -local.z / Coupe.R)
+		powertrain.step(controls, speeds, state.step, -local.z / tire_radius)
 		var planar := state.linear_velocity.slide(Vector3.UP)
 		state.apply_central_force(-planar * planar.length() * drag_n_per_mps2)
 	var pitch_delta := 0.0
@@ -164,15 +219,23 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			w.load_n = maxf(0, w.load_n + (-coupling if i < 2 else coupling))
 			state.apply_force(w.normal * w.load_n, w.point - pose.origin)
 		var hub := model.hubs[3-i]
-		hub.position.y = Coupe.R + w.compression - w.sag
+		hub.position.y = tire_radius + w.compression - w.sag
 		hub.rotation.y = steer if i < 2 else 0.0
 		if tires_enabled:
 			var driven := powertrain.front_share > 0 if i < 2 else powertrain.front_share < 1
 			# Keep identifying powered overspeed while the rev limiter cuts torque.
 			w.drive_direction = drive_direction if driven else 0.0
 			w.tire.drive_nm = powertrain.drive_nm[i]
+			# Limit launch torque against the load and lateral work at each
+			# contact. Fade the limit out before the normal cornering range.
+			if launch_grip > 0 and drive_direction > 0 and not controls.handbrake and w.load_n > 0:
+				var remaining := sqrt(maxf(0, 1.0 - w.tire.filtered.y ** 2))
+				var slip_limit := lerpf(1.0, .36, smoothstep(.09, .26, w.tire.ratio))
+				var ceiling := w.tire.capacity(w.load_n, w.surface) * tire_radius * remaining * launch_grip * slip_limit
+				var blend := 1.0 - smoothstep(19.0, 28.0, speed)
+				w.tire.drive_nm = lerpf(w.tire.drive_nm, minf(w.tire.drive_nm, ceiling), blend)
 			var rolling := rolling_coefficient + float(Tire.EXTRA_ROLLING.get(w.surface, 0.0))
-			w.tire.brake_nm = powertrain.brake_nm[i] + rolling * w.load_n * Coupe.R
+			w.tire.brake_nm = powertrain.brake_nm[i] + rolling * w.load_n * tire_radius
 			var service_only := controls.brake > 0 and not (i >= 2 and controls.handbrake)
 			w.tire.abs_slip = powertrain.abs_slip if powertrain.abs_enabled and service_only else 0.0
 			_apply_tire(state, w, hub.rotation.y)
@@ -228,7 +291,7 @@ func surface_at(collider: Object, point: Vector3) -> String:
 
 func spin_pulse() -> void:
 	for w in wheels:
-		w.tire.omega += 12.0/Coupe.R
+		w.tire.omega += 12.0/tire_radius
 
 func abs_active() -> bool:
 	for w in wheels:

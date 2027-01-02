@@ -19,6 +19,12 @@ var last_light := false:
 		if is_node_ready():
 			_material.set_shader_parameter("last_light", value)
 var hubs: Array[Node3D] = []
+var wheelbase := BASE
+var track := TRACK
+var tire_radius := R
+var rim_color := SILVER
+var hood_mount := Vector3(0.0, 1.04, 1.06)
+var driver_mount := Vector3(0.33, 1.17, -0.34)
 var _builder := SurfaceTool.new()
 var _material := ShaderMaterial.new()
 var _roll := 0.0
@@ -39,10 +45,17 @@ func _ready() -> void:
 		for side in [-1, 1]:
 			var hub := Node3D.new()
 			hub.name = ("Front" if axle > 0 else "Rear") + ("Left" if side > 0 else "Right")
-			hub.position = Vector3(side*TRACK/2, R, axle*BASE/2)
+			hub.position = Vector3(side * track / 2, tire_radius, axle * wheelbase / 2)
 			add_child(hub)
 			hubs.append(hub)
 			_mount(hub, wheel, "Wheel")
+			var radial_scale := tire_radius / R
+			hub.get_child(0).scale = Vector3(1.0, radial_scale, radial_scale)
+	_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_interior()
+	_mount(self, _builder.commit(), "Interior")
+	$Interior.layers = 4
+	$Interior.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _mount(parent: Node3D, geometry: Mesh, label: String) -> void:
 	var part := MeshInstance3D.new()
@@ -52,7 +65,7 @@ func _mount(parent: Node3D, geometry: Mesh, label: String) -> void:
 	parent.add_child(part)
 
 func animate_wheels(distance: float, steer: float) -> void:
-	_roll = fposmod(_roll + distance/R, TAU)
+	_roll = fposmod(_roll + distance/tire_radius, TAU)
 	for hub in hubs:
 		hub.rotation.y = steer if hub.position.z > 0 else 0.0
 		hub.get_child(0).rotation.x = _roll
@@ -67,10 +80,10 @@ func fit_to_road(offset: float, sample_height: Callable) -> void:
 	for hub in hubs:
 		var p := hub.global_position
 		var height := float(sample_height.call(p.x, p.z)) - global_position.y
-		hub.position.y = height + R
+		hub.position.y = height + tire_radius
 		mean += height * 0.25
-		pitch -= signf(hub.position.z) * height / (2.0 * BASE)
-		bank += signf(hub.position.x) * height / (2.0 * TRACK)
+		pitch -= signf(hub.position.z) * height / (2.0 * wheelbase)
+		bank += signf(hub.position.x) * height / (2.0 * track)
 	$Coachwork.position.y = mean
 	$Coachwork.rotation = Vector3(atan(pitch), 0.0, atan(bank))
 
@@ -204,9 +217,27 @@ func _wheel() -> void:
 				var end: Array = rings[j+1]
 				_quad(_radial(s*start[0],start[1],a),_radial(s*start[0],start[1],b),
 					_radial(s*end[0],end[1],b),_radial(s*end[0],end[1],a),
-					[INK,RUBBER,RUBBER,INK,SILVER,SKY,INK][j],side+_radial(0,1,a))
+					[INK,RUBBER,RUBBER,INK,rim_color,SKY,INK][j],side+_radial(0,1,a))
 		for i in 5:
 			var a := i*TAU/5
 			_quad(_radial(s*0.113,0.036,a-0.7),_radial(s*0.113,0.036,a+0.7),
-				_radial(s*0.113,0.199,a+0.24),_radial(s*0.113,0.199,a-0.09),SILVER,side)
+				_radial(s*0.113,0.199,a+0.24),_radial(s*0.113,0.199,a-0.09),rim_color,side)
 		_box(side*0.114,Vector3(0.011,0.064,0.064),EDGE)
+
+# Model coordinates face +Z; the left seat is on +X after the chassis rotates it.
+func _interior() -> void:
+	var dash_y := driver_mount.y - .29
+	var dash_z := driver_mount.z + .61
+	_box(Vector3(0, dash_y, dash_z), Vector3(track * .89, .18, .34), Color("302739"))
+	_box(Vector3(driver_mount.x, dash_y + .09, dash_z - .09),
+			Vector3(.33, .12, .13), INK)
+	_box(Vector3(0, dash_y - .2, dash_z - .38), Vector3(.20, .22, .76), INK)
+	var wheel := driver_mount + Vector3(0, -.22, .43)
+	for i in 16:
+		var angle := TAU * i / 16
+		var a := Vector3(cos(angle), sin(angle), 0)
+		var b := Vector3(cos(angle + TAU / 16), sin(angle + TAU / 16), 0)
+		_quad(wheel + a * .133, wheel + a * .158, wheel + b * .158,
+				wheel + b * .133, RUBBER, Vector3.FORWARD)
+	_box(wheel, Vector3(.26, .027, .045), SILVER)
+	_box(wheel, Vector3(.072, .065, .055), INK)

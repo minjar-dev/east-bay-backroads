@@ -21,6 +21,7 @@ const RPM_PER_RAD := 60.0 / TAU
 @export_range(.25,.45,.01) var spool_s := .32
 @export_range(0,1) var turbo_share := .32
 @export var overrun_nm := 25.0
+@export var tire_radius := Tire.R
 
 @export_group("Gearbox")
 @export var ratios := PackedFloat32Array([3.17,1.89,1.30,.97,.74])
@@ -117,7 +118,7 @@ func step(c: Controls, wheels: Vector4, dt: float, road_omega: float) -> void:
 		return
 	var takeoff := 0.0
 	if gear == 1 and not c.reverse:
-		takeoff = 1.0 - smoothstep(launch_fade_mps.x, launch_fade_mps.y, absf(road_omega) * Tire.R)
+		takeoff = 1.0 - smoothstep(launch_fade_mps.x, launch_fade_mps.y, absf(road_omega) * tire_radius)
 	var crank := _engine(throttle, coupled, target, dt, takeoff)
 	if c.brake > 0 or (coupled >= redline and throttle > 0):
 		return
@@ -142,7 +143,7 @@ func _select_gear(reverse: bool, throttle: float, road_omega: float) -> void:
 		# Wheelspin alone must not trigger an upshift.
 		if shaft_rpm(road_omega,gear) >= redline - 600 and throttle > 0:
 			shift(1)
-		elif gear > 1 and shaft_rpm(road_omega,gear) < 3000:
+		elif gear > 1 and shaft_rpm(road_omega,gear) < minf(3000.0, redline * .45):
 			shift(-1)
 
 func _engine(throttle: float, coupled: float, target: float, dt: float, takeoff: float) -> float:

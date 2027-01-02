@@ -7,7 +7,9 @@ enum View { CHASE, HOOD, DRIVER_EYE }
 const VIEW_NAMES := ["Chase", "Hood", "Driver eye"]
 const HOOD_MOUNT := Vector3(0.0, 1.04, 1.06)
 const DRIVER_EYE_MOUNT := Vector3(0.33, 1.17, -0.34)
+const Coupe := preload("res://scripts/coupe.gd")
 const COUPE_RENDER_LAYER := 2
+const INTERIOR_RENDER_LAYER := 3
 const STICK_DEAD_ZONE := 0.18
 const STICK_SPEED := 2.6  # radians per second at full tilt
 const MOUSE_SENSITIVITY := 0.006  # radians per screen pixel
@@ -17,6 +19,8 @@ const LOOK_PITCH_LIMIT := PI * 0.22
 
 var _view := View.CHASE
 var _coachwork: Node3D
+var _hood_mount := HOOD_MOUNT
+var _driver_mount := DRIVER_EYE_MOUNT
 var _vehicle_rid := RID()
 var _terrain_height := Callable()
 var _pad := -1
@@ -27,10 +31,16 @@ var _cut := false
 
 func bind(model: Node3D, vehicle_rid := RID(), terrain_height := Callable()) -> void:
 	_coachwork = model.get_node("Coachwork") as Node3D
+	if model is Coupe:
+		_hood_mount = model.hood_mount
+		_driver_mount = model.driver_mount
+	set_cull_mask_value(INTERIOR_RENDER_LAYER, false)
 	_vehicle_rid = vehicle_rid
 	_terrain_height = terrain_height
 	# Exclude only the exterior of the player car from the driver-eye camera.
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.get_layer_mask_value(INTERIOR_RENDER_LAYER):
+			continue
 		mesh.set_layer_mask_value(1, false)
 		mesh.set_layer_mask_value(COUPE_RENDER_LAYER, true)
 
@@ -65,6 +75,7 @@ func advance(delta: float, chase: Transform3D, target: Vector3, pad: int) -> voi
 		global_transform = _mounted_pose()
 	if _cut:
 		set_cull_mask_value(COUPE_RENDER_LAYER, _view != View.DRIVER_EYE)
+		set_cull_mask_value(INTERIOR_RENDER_LAYER, _view == View.DRIVER_EYE)
 		reset_physics_interpolation()
 		_cut = false
 
@@ -124,7 +135,7 @@ func _orbit_pose(chase: Transform3D, target: Vector3) -> Transform3D:
 
 func _mounted_pose() -> Transform3D:
 	# The coupe mesh faces local +Z, while a Camera3D looks down local -Z.
-	var eye := HOOD_MOUNT if _view == View.HOOD else DRIVER_EYE_MOUNT
+	var eye := _hood_mount if _view == View.HOOD else _driver_mount
 	var pitch := _look.y - deg_to_rad(3.0) if _view == View.HOOD else _look.y
 	var aim := Basis(Vector3.UP, PI + _look.x) * Basis(Vector3.RIGHT, pitch)
 	return _coachwork.global_transform * Transform3D(aim, eye)

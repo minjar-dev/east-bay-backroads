@@ -152,7 +152,7 @@ func step(dt: float, forward: float, wheels: Array[Chassis.Wheel] = [], front_sh
 			continue
 		dust_cooldown[i] = 0.0
 
-		var tread_mps := w.tire.omega * Chassis.Tire.R
+		var tread_mps := w.tire.omega * w.tire.radius
 		var slip_power := absf(w.tire.force.x * (tread_mps - w.velocity.x))
 		var powered_smoke := smoothstep(.20, .75, spin) * smoothstep(600.0, 12500.0, slip_power)
 		var tread_factor := lerpf(.65, 1.0, smoothstep(0.0, 24.0, absf(tread_mps)))

@@ -10,7 +10,7 @@ var feedback := preload("res://scripts/traction_feedback.gd").new()
 var tire_audio := preload("res://scripts/traction_audio.gd").new()
 var traction_hud := preload("res://scripts/traction_hud.gd").new()
 @export_range(0, 1, .05) var rumble_strength := 1.0
-@export var smoke_archetype := "current-coupe"
+const Catalog := preload("res://scripts/car_catalog.gd")
 
 func _ready() -> void:
 	top_level = true
@@ -21,7 +21,8 @@ func _ready() -> void:
 	camera.fov = 60
 	add_child(effects)
 	effects.setup(camera)
-	effects.configure_smoke(smoke_archetype, car.mass)
+	var smoke_id := "current-coupe" if car.car_id == Catalog.DEFAULT else car.car_id
+	effects.configure_smoke(smoke_id, car.mass, Catalog.playable(car.car_id).kw)
 	add_child(tire_audio)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
@@ -39,7 +40,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var speed := -car.linear_velocity.dot(car.global_basis.z)
-	car.controls.sample(speed, delta)
+	car.controls.sample(speed, delta, car.linear_velocity.slide(Vector3.UP).length())
 	car.keyboard_request = car.controls.keyboard
 	car.steer_request = car.controls.steer
 	update_feedback(delta, speed)

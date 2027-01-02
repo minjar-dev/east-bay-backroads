@@ -13,6 +13,7 @@ const R := preload("res://scripts/coupe.gd").R
 const SUBSTEPS := 8
 var reference_load := 3000.0
 var inertia := 1.3
+var radius := R
 var relaxation := .05
 var mu := 1.10
 var exponent := .92
@@ -69,12 +70,12 @@ func step(speed: Vector2, load_n: float, material: String, dt: float) -> void:
 	# to the wheel and the body, with opposite reaction at the tread.
 	var brake_step := brake_nm * h / inertia
 	var use_abs := abs_slip > 0 and absf(speed.x) > 1.5
-	var threshold := absf(speed.x) * (1-abs_slip) / R
+	var threshold := absf(speed.x) * (1-abs_slip) / radius
 	for i in SUBSTEPS:
-		ratio = (omega*R-speed.x)/denominator
+		ratio = (omega*radius-speed.x)/denominator
 		filtered = filtered.lerp(demand(ratio,angle_deg),blend)
 		var instant := filtered * peak
-		omega += (drive_nm - instant.x * R) * h / inertia
+		omega += (drive_nm - instant.x * radius) * h / inertia
 		# Release service pressure once the tread reaches the ABS threshold.
 		# A locked wheel recovers only through the contact torque.
 		var applied := brake_step
