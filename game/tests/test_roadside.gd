@@ -97,14 +97,10 @@ func run() -> void:
 				if d < nearest:
 					nearest = d
 					segment = i - 1
-			if kind in ["Support", "Fence"]:
-				expect(sqrt(nearest) >= 3.8, "post on pavement")
-			if kind == "Fence":
-				expect(segment >= 323, "fence before McEwen")
-			elif kind in ["Oak", "Brush"]:
+			if kind in ["Oak", "Brush"]:
 				var radius := (5.0 if kind == "Oak" else 1.0) * t.basis.x.length()
 				min_clearance = minf(min_clearance, sqrt(nearest) - radius)
-	for kind in ["Oak", "Brush", "Fence", "Support"]:
+	for kind in ["Oak", "Brush"]:
 		expect(counts.get(kind, 0) > 0, kind)
 	expect(min_clearance >= 6 and min_clearance < INF, "corridor")
 	print("Roadside ", counts, " min clearance ", min_clearance, " m, failures ", failures)

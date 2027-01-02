@@ -37,14 +37,14 @@ func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 		rear: bool, back: bool, speed: float, dt: float) -> void:
 	brake = 1.0 if stop else brake_request(lt)
 	handbrake = rear
-	# GTA-style reverse: holding the brake while stopped selects reverse gear;
-	# the brake still slows the car while it is moving forward.
+	# GTA-style reverse: hold brake while stopped -> reverse while held.
+	# Release the brake or press throttle -> back to forward drive immediately.
+	# No stuck gear state: reverse is true only while this frame's brake is held.
 	if brake > 0 and absf(speed) < 0.35:
 		reverse = true
-	elif back and brake == 0:
-		reverse = reverse or absf(speed) < 0.35
-	# Disengage reverse when the driver asks for forward thrust.
-	if gas and reverse:
+	else:
+		reverse = false
+	if gas:
 		reverse = false
 	if brake > 0 or back or speed < -.35:
 		throttle = 0
