@@ -99,7 +99,7 @@ func _split(total: float, wheels: Vector4) -> Vector4:
 func step(c: Controls, wheels: Vector4, dt: float, road_omega: float) -> void:
 	_brake(c)
 	drive_nm = Vector4.ZERO
-	var throttle := absf(c.drive()) if c.brake == 0 else 0.0
+	var throttle := absf(c.drive()) if c.brake == 0 or c.reverse else 0.0
 	var front := .5 * (wheels.x + wheels.y)
 	var rear := .5 * (wheels.z + wheels.w)
 	if front_share <= 0:
@@ -119,7 +119,9 @@ func step(c: Controls, wheels: Vector4, dt: float, road_omega: float) -> void:
 	if gear == 1 and not c.reverse:
 		takeoff = 1.0 - smoothstep(launch_fade_mps.x, launch_fade_mps.y, absf(road_omega) * Tire.R)
 	var crank := _engine(throttle, coupled, target, dt, takeoff)
-	if c.brake > 0 or (coupled >= redline and throttle > 0):
+	if c.brake > 0 and not c.reverse:
+		return
+	if coupled >= redline and throttle > 0:
 		return
 	if c.reverse:
 		crank = -crank

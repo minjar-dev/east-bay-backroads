@@ -37,16 +37,18 @@ func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 		rear: bool, back: bool, speed: float, dt: float) -> void:
 	brake = 1.0 if stop else brake_request(lt)
 	handbrake = rear
-	# GTA-style reverse: hold brake while stopped -> reverse while held.
-	# Release the brake or press throttle -> back to forward drive immediately.
-	# No stuck gear state: reverse is true only while this frame's brake is held.
+	# Hold-brake-at-rest reverse:
+	#   hold the brake while stopped   -> engage reverse gear, HUD shows "R",
+	#                                     reverse persists while the car backs up
+	#   release the brake              -> disengage reverse immediately
+	#   throttle then controls reverse speed (negative drive) or forward drive
 	if brake > 0 and absf(speed) < 0.35:
 		reverse = true
-	else:
+	elif brake == 0:
 		reverse = false
-	if gas:
-		reverse = false
-	if brake > 0 or back or speed < -.35:
+	# While braking in forward drive there is no throttle; in reverse the
+	# driver may throttle backward against the held brake.
+	if brake > 0 and not reverse:
 		throttle = 0
 		return
 	var target := throttle_request(rt)
@@ -58,14 +60,19 @@ func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 	throttle = move_toward(throttle,target,dt/ramp)
 
 func drive() -> float:
-	return -.35 if reverse else throttle
+	if reverse:
+		return -throttle   # reverse: throttle drives backward; zero holds in place
+	return throttle
 
 func arcade_speed(speed: float, accel: float, decel: float, drag: float, dt: float) -> float:
-	if brake > 0 or handbrake:
+	if brake > 0 and not reverse:
 		return move_toward(speed,0,decel*maxf(brake,.5 if handbrake else 0)*dt)
-	if drive() == 0:
+	if handbrake:
+		return move_toward(speed,0,decel*.5*dt)
+	var d := drive()
+	if d == 0:
 		return move_toward(speed,0,drag*dt)
-	return speed + drive()*accel*dt
+	return speed + d*accel*dt
 
 func hud(input: float) -> String:
 	var device := Input.get_joy_name(pad) if pad >= 0 else "No gamepad"

@@ -103,8 +103,6 @@ func build(kind: String) -> Mesh:
 			grass()
 		"Gravel":
 			gravel()
-		"Fence", "Support":
-			part(BoxMesh.new(), Vector3.ZERO, Vector3(0.16, 1, 0.16), Color("503932"))
 
 	surface.index()
 	return surface.commit()

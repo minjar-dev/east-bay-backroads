@@ -21,9 +21,13 @@ func _initialize() -> void:
 		check(c.throttle,[0,.17,.42,.70,1][i])
 		check(s.input,[0,.11,.35,.65,1][i])
 		print(c.hud(s.input))
-		c.pedals(x,x,false,false,false,false,false,0,DT)
+		# Holding the brake at rest engages reverse; with no throttle request
+		# (rt = 0) throttle decays to zero rather than being forced off.
+		for tick in 120:
+			c.pedals(0,x,false,false,false,false,false,0,DT)
 		check(c.brake,[0,.35,.59,.81,1][i])
 		check(c.throttle,0)
+		check(float(c.reverse),float(i > 0))   # holding brake at rest engages reverse
 		print(c.hud(-s.input))
 	c.pedals(.03,.03,false,false,false,false,false,0,DT)
 	check(c.throttle+c.brake,0)
@@ -46,11 +50,11 @@ func _initialize() -> void:
 	for v in [-5.,5.]:
 		var speed: float = v
 		for tick in 300:
-			c.pedals(0,0,true,false,true,false,true,speed,DT)
+			c.pedals(0,0,false,false,true,false,false,speed,DT)
 			speed = c.arcade_speed(speed,40,60,8,DT)
 		check(speed,0)
-	c.pedals(0,0,false,false,false,true,true,0,DT)
+	c.pedals(0,0,false,false,false,true,false,0,DT)
 	check(float(c.handbrake),1)
-	check(float(c.drive()<0),1)
+	check(float(c.reverse),0)   # handbrake alone does not engage reverse
 	print("Input checks passed: ",not failed)
 	quit(int(failed))

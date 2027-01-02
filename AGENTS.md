@@ -30,6 +30,19 @@ This file is human-curated. Agents: follow it; suggest edits, don't rewrite it u
 - Tests: pipeline math (projection, smoothing, ribbon generation) gets unit tests in
   `tools/tests/`. Agents don't grade their own homework — tests are written from the spec.
 
+## Acceptance (arcade reverse + roadside)
+
+- Arcade reverse: holding the brake at rest engages reverse gear (HUD shows "R");
+  throttle then drives backward. Releasing the brake disengages reverse immediately,
+  and throttle then drives forward. Verified by `game/tests/test_reverse.gd` —
+  simulated inputs, fixed 120 Hz, spawn-area only, <60 s in the foreground, no
+  full-route test as a gate.
+- Roadside: only Oak and Grass/Brush instance types are placed; every vertical
+  marker/post type (Fence, Support) is removed, keeping grass and oaks. Verified by
+  `game/tests/test_roadside.gd` (instance counts plus corridor clearance).
+- Evidence: screenshots plus test output are required before done
+  (`docs/art/shots/acceptance-reverse-hud.png`, `docs/art/shots/acceptance-roadside-closeup.png`).
+
 ## Current milestone
 M1: One road end-to-end. Fetch Carquinez Scenic Drive + McEwen Road centerline (Crockett → Port Costa → Franklin Canyon, ~7 mi) → elevation profile →
 road ribbon mesh in Godot → drive it with a placeholder car.

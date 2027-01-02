@@ -152,7 +152,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var kf := wheels[0].spring
 	var kr := wheels[2].spring
 	var coupling := pitch_compliance * kf * kr / (kf + kr) * pitch_delta if supported else 0.0
-	var drive_direction := signf(controls.drive()) if controls.brake == 0 else 0.0
+	var drive_direction := signf(controls.drive()) if controls.brake == 0 or controls.reverse else 0.0
 	for i in 4:
 		var w := wheels[i]
 		if w.contact:

@@ -10,12 +10,14 @@ sign convention. Show applied steering percentage separately from road-wheel deg
 | Throttle | W, hold Shift for 45% | RT / R2 |
 | Service brake | Space or S | LT / L2 |
 | Rear handbrake | Left Ctrl | South face button (A / Cross) |
-| Reverse drive | Hold V | Hold west face button (X / Square) |
+| Reverse drive | Hold brake at rest | Hold brake at rest |
 
 The handbrake and reverse bindings, modifier and brake curve are provisional defaults.
-Brake overrides drive in both directions. Holding brake at rest must never request
-reverse. Require release of the brake and an explicit reverse command near rest.
-Keep handbrake independent so it can be used under throttle.
+Brake overrides drive while moving. Holding the brake at rest engages reverse gear
+(the HUD shows "R"); throttle then drives backward. Releasing the brake disengages
+reverse immediately — holding brake alone holds the car in place, and throttle is
+required to actually reverse. Keep handbrake independent so it can be used under
+throttle.
 
 ## Implementation order
 
