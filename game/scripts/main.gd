@@ -3,6 +3,10 @@ extends Node3D
 const ArcadeCar := preload("res://scripts/car.gd")
 const GravelShoulder := preload("res://scripts/gravel_shoulder.gd")
 const DriveCamera := preload("res://scripts/drive_camera.gd")
+const Chassis := preload("res://scripts/chassis.gd")
+const ChassisView := preload("res://scripts/chassis_view.gd")
+const Catalog := preload("res://scripts/car_catalog.gd")
+const CarSelect := preload("res://scripts/car_select.gd")
 @export var use_cel_shader: bool = true
 @export var show_roadside: bool = true
 
@@ -19,6 +23,10 @@ var shoulder: GravelShoulder
 var gold_sky := ProceduralSkyMaterial.new()
 var dusk_sky := ShaderMaterial.new()
 var status := Label.new()
+var car_select := CarSelect.new()
+# Standalone capture and regression scripts instantiate the driving scene directly.
+var launch_selector := "--script" not in OS.get_cmdline_args() and "-s" not in OS.get_cmdline_args()
+var active_car_id := Catalog.DEFAULT
 var last_light := "--last-light" in OS.get_cmdline_user_args()
 
 func _ready() -> void:
@@ -48,6 +56,11 @@ func _ready() -> void:
 		_update_status()
 	else:
 		_start_chassis()
+
+	add_child(car_select)
+	car_select.confirmed.connect(_select_car)
+	if launch_selector and "--skip-car-select" not in OS.get_cmdline_user_args():
+		car_select.open(active_car_id, last_light, true)
 
 func _build_ground() -> void:
 	# Terrain mesh built from SRTM DEM (tools/build_terrain.py). Replaces the
@@ -168,15 +181,26 @@ func _update_status() -> void:
 		"ARCADE" if arcade else "CHASSIS", "LAST LIGHT" if last_light else "GOLD",
 		"chassis" if arcade else "arcade", "Gold" if last_light else "Last Light"]
 	if not arcade:
-		status.text += "    R · reset    T · spin"
+		status.text += "    R · reset    T · spin    F6 · next car"
+	status.text += "    Esc / Start · cars"
 	var camera := get_viewport().get_camera_3d() as DriveCamera
 	if camera != null:
 		status.text += "    C / R3 · %s" % camera.view_name()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed:
+		car_select.open(active_car_id, last_light, false)
+		get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.keycode:
+		KEY_ESCAPE:
+			car_select.open(active_car_id, last_light, false)
+		KEY_F6:
+			var next := (Catalog.ORDER.find(active_car_id) + 1) % Catalog.ORDER.size()
+			_select_car(Catalog.ORDER[next])
 		KEY_F3:
 			if $car is ArcadeCar:
 				_start_chassis()
@@ -248,24 +272,50 @@ func _start_chassis() -> void:
 	if not collision_ready:
 		_build_collision()
 	var old := $car as ArcadeCar
-	var body := preload("res://scripts/chassis.gd").new()
-	body.model.last_light = last_light
-	body.name = "car"
+	var body := _new_chassis()
 	body.set_route(old.centerline, old.road_half_width)
 	body.transform = old.transform
-	body.position.y += 0.12
+	body.position.y += .12 + float(Catalog.playable(active_car_id).com_height) - .50
 	body.linear_velocity = old.velocity
 	# The ribbon begins under the axle midpoint on a 38% grade.
 	# Use the first long straight when entering from the initial spawn.
 	if old.centerline.size() > 7 and old.position.distance_to(old.centerline[0]) < 3.0:
 		var a: Vector3 = old.centerline[6]
 		var b: Vector3 = old.centerline[7]
-		body.position = a.lerp(b, 0.2) + Vector3.UP * 0.62
+		body.position = a.lerp(b, 0.2) + Vector3.UP * (
+				.12 + float(Catalog.playable(active_car_id).com_height))
 		body.basis = Basis.looking_at(b - a)
+	_replace_car(old, body)
+
+func _new_chassis() -> Chassis:
+	var body := Chassis.new()
+	body.car_id = active_car_id
+	body.name = "car"
+	body.model = Chassis.model_for(active_car_id)
+	body.model.last_light = last_light
+	return body
+
+func _select_car(id: String) -> void:
+	if id == active_car_id:
+		return
+	active_car_id = id
+	var old := $car as Node3D
+	if old is ArcadeCar:
+		_start_chassis()
+		return
+	var body := _new_chassis()
+	body.half_width = old.half_width
+	body.segments = old.segments
+	body.transform = old.get_node("DriveView").start
+	body.position.y += float(Catalog.playable(id).com_height) - float(old.com_height)
+	_replace_car(old, body)
+
+func _replace_car(old: Node3D, body: Chassis) -> void:
 	remove_child(old)
 	old.queue_free()
 	add_child(body)
-	var view := preload("res://scripts/chassis_view.gd").new()
+	var view := ChassisView.new()
+	view.name = "DriveView"
 	body.add_child(view)
 	view.camera.view_changed.connect(_update_status)
 	_update_status()
