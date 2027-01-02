@@ -49,6 +49,11 @@ Once the assets are imported, this is the only command you need for each drive.
 godot --path game
 ```
 
+Choose a car with the arrow keys or D-pad. Press **Enter** or **A** to
+drive. **Esc** or **Start** opens the car selector during a run. **F6** cycles
+cars directly. Hold **S**, **Space**, or **LT** through a stop to engage reverse.
+The HUD shows **R** while reversing.
+
 For the **Last Light** dusk preset, run `godot --path game -- --last-light`.
 Press F4 to change the sky live in either drive mode. Launch without
 the flag to return to California Gold. [Compare the chase view with the concept](docs/style-spec.md#s2-review--dec-30-2026).
@@ -94,6 +99,7 @@ assets, run the Godot smoke test to check the meshes, camera and acceleration.
 ```powershell
 python -m unittest discover -s tools/tests
 godot --headless --path game --fixed-fps 60 --script tests/test_launch.gd
+godot --headless --path game --fixed-fps 60 --script tests/test_car_select.gd
 godot --headless --path game --script ../tools/tests/drive_smoke.gd
 ```
 
@@ -103,7 +109,7 @@ godot --headless --path game --script ../tools/tests/drive_smoke.gd
 | --- | --- |
 | Project | [Status and queue](STATUS.md) · [Game design](docs/game-design.md) |
 | Route | [Road pipeline](docs/m1-one-road.md) · [Terrain clearance](docs/m2-3b.md) · [Roadside placement](docs/m2-4.md) · [Roadside detail](docs/m2-4b.md) |
-| Vehicle | [Coupe](docs/astra-coupe.md) · [Driving feel](docs/driving-feel.md) · [Handling targets](docs/handling-spec.md) |
+| Vehicle | [Coupe](docs/astra-coupe.md) · [Driving feel](docs/driving-feel.md) · [Handling targets](docs/handling-spec.md) · [Car archetypes and captures](docs/car-archetypes.md) |
 | Physics and tests | [Chassis](docs/m3-chassis.md) · [Tires and steering](docs/m3-tires.md) · [Inputs](docs/m3-input.md) · [Frame time](docs/m3-performance.md) |
 | Art | [Visual direction](docs/visual-direction.md) · [Art bible](docs/art-bible.md) · [Cel style](docs/style-spec.md) · [Asset workflow](docs/art/workflow.md) |
 
