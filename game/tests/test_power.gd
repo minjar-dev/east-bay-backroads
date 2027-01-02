@@ -33,17 +33,18 @@ func run() -> void:
 	print("Powered speed ", moving, " m/s travel ",car.position.distance_to(start))
 	press(KEY_W,false)
 	press(KEY_SPACE,true)
+	var stopped := INF
+	var reverse_hud := false
 	for tick in 480:
 		await physics_frame
-	var stopped := car.linear_velocity.length()
-	print("Held brake speed ",stopped," m/s")
-	press(KEY_SPACE,false)
-	press(KEY_V,true)
-	for tick in 120:
-		await physics_frame
+		if not car.controls.reverse:
+			stopped = minf(stopped, car.linear_velocity.length())
+		else:
+			reverse_hud = reverse_hud or "Auto R " in car.get_node("DriveView").panel.text
 	var backing := -car.linear_velocity.dot(car.global_basis.z)
-	print("Reverse speed ",backing," m/s")
-	press(KEY_V,false)
+	print("Brake-to-reverse minimum forward speed ", stopped, " m/s; reverse speed ", backing,
+			" m/s; HUD R ", reverse_hud)
+	press(KEY_SPACE,false)
 	await tap(KEY_R)
 	await tap(KEY_M)
 	await tap(KEY_E)
@@ -52,5 +53,5 @@ func run() -> void:
 	manual = manual and car.powertrain.gear == 1
 	await tap(KEY_M)
 	print("Manual shifts and auto return: ", manual and car.powertrain.automatic)
-	var passed := moving > 3 and stopped < .35 and backing < -.5
+	var passed := moving > 3 and stopped < .35 and backing < -.5 and reverse_hud
 	quit(0 if passed and manual and car.powertrain.automatic else 1)
