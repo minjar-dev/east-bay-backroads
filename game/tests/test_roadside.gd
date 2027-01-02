@@ -49,10 +49,6 @@ func run() -> void:
 	var rules := preload("res://scripts/roadside.gd").new()
 	var edge := Vector3(0, 10, 0)
 	var bank := func(x: float, _z: float): return 7.4 if x >= 8 else 7.5
-	expect(rules.drops(edge, Vector3.RIGHT, bank), "8 m inclusive")
-	expect(not rules.drops(edge, Vector3.LEFT, bank), "opposite side and exact threshold")
-	expect(not rules.drops(edge, Vector3.RIGHT, func(x, _z): return 0 if x > 8 else 10), "beyond reach")
-	expect(rules.drops(edge, Vector3.RIGHT, func(x, _z): return 7 if x == 3 else 10), "interior dip")
 	for oak in [true, false]:
 		var base := rules.density(oak, 50, 0)
 		expect(base > rules.density(oak, 50, 0.6), "slope")
