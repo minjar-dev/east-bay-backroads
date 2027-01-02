@@ -17,11 +17,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from smooth_road import (  # noqa: E402
     CATMULL_ROM_ALPHA,
-    DEFAULT_ELEV_WINDOW,
+    DEFAULT_ELEV_WINDOW_M,
     DEFAULT_SPACING_M,
     EARTH_RADIUS_M,
     LENGTH_TOLERANCE,
+    MAX_VERTICAL_CURVATURE,
     arc_length_samples,
+    station_arc_lengths,
     catmull_rom,
     centerline_length_m,
     chord_length_parameters,
@@ -166,30 +168,48 @@ class SmoothCenterlineTests(unittest.TestCase):
         self.assertEqual(elevs, [0.0, 0.0])
 
 
+def elev_lengths(elevs: list[float], spacing: float = 10.0) -> list[float]:
+    """Cumulative arc length for a straight, evenly spaced profile."""
+    return [i * spacing for i in range(len(elevs))]
+
+
 class SmoothElevationsTests(unittest.TestCase):
     def test_endpoints_exact(self):
         elevs = [0.0, 10.0, 50.0, 10.0, 0.0]
-        out = smooth_elevations(elevs, 3)
+        lengths = elev_lengths(elevs)
+        out = smooth_elevations(elevs, lengths, 20.0)
         self.assertAlmostEqual(out[0], elevs[0])
         self.assertAlmostEqual(out[-1], elevs[-1])
 
     def test_spike_reduced(self):
         elevs = [10.0, 10.0, 100.0, 10.0, 10.0]
-        out = smooth_elevations(elevs, 3)
+        lengths = elev_lengths(elevs)
+        out = smooth_elevations(elevs, lengths, 20.0)
         self.assertLess(out[2], 100.0)
         self.assertGreater(out[2], 10.0)
 
     def test_constant_unchanged(self):
         elevs = [7.0, 7.0, 7.0, 7.0]
-        self.assertEqual(smooth_elevations(elevs, 3), elevs)
+        lengths = elev_lengths(elevs)
+        self.assertEqual(smooth_elevations(elevs, lengths, 20.0), elevs)
+
+    def test_window_scoped_by_distance_not_count(self):
+        # With a 30 m window, a spike 40 m away must not influence a station,
+        # regardless of how many stations lie between them (every 10 m here).
+        elevs = [0.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0]
+        lengths = elev_lengths(elevs, 10.0)
+        out = smooth_elevations(elevs, lengths, 30.0)
+        self.assertAlmostEqual(out[4], 0.0)  # x=40 m: spike at x=20 m is outside
+        self.assertAlmostEqual(out[2], 100.0 / 3.0)  # x=20 m: x=10,20,30 m
 
 
 class DefaultsTests(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(DEFAULT_SPACING_M, 5.0)
-        self.assertEqual(DEFAULT_ELEV_WINDOW, 5)
+        self.assertEqual(DEFAULT_ELEV_WINDOW_M, 100.0)
         self.assertEqual(LENGTH_TOLERANCE, 0.02)
         self.assertAlmostEqual(CATMULL_ROM_ALPHA, 0.5)
+        self.assertAlmostEqual(MAX_VERTICAL_CURVATURE, 0.002)
 
 
 class CliTests(unittest.TestCase):

@@ -37,7 +37,15 @@ func pedals(rt: float, lt: float, gas: bool, partial: bool, stop: bool,
 		rear: bool, back: bool, speed: float, dt: float) -> void:
 	brake = 1.0 if stop else brake_request(lt)
 	handbrake = rear
-	reverse = back and brake == 0 and (reverse or absf(speed)<.35)
+	# GTA-style reverse: holding the brake while stopped selects reverse gear;
+	# the brake still slows the car while it is moving forward.
+	if brake > 0 and absf(speed) < 0.35:
+		reverse = true
+	elif back and brake == 0:
+		reverse = reverse or absf(speed) < 0.35
+	# Disengage reverse when the driver asks for forward thrust.
+	if gas and reverse:
+		reverse = false
 	if brake > 0 or back or speed < -.35:
 		throttle = 0
 		return
@@ -62,4 +70,4 @@ func arcade_speed(speed: float, accel: float, decel: float, drag: float, dt: flo
 func hud(input: float) -> String:
 	var device := Input.get_joy_name(pad) if pad >= 0 else "No gamepad"
 	return "W · accelerate    A/D · steer    S or Space · brake    Ctrl · handbrake    V · reverse\n%s   Throttle %3.0f%%   Brake %3.0f%%   Steer %+.0f%%	%s %s" % [
-		device,throttle*100,brake*100,input*100,"REV" if reverse else "","HANDBRAKE" if handbrake else ""]
+		device,throttle*100,brake*100,input*100,"R" if reverse else "","HANDBRAKE" if handbrake else ""]

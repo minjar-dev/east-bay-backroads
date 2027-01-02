@@ -30,8 +30,8 @@ EARTH_RADIUS_M = 6_371_000.0
 VOID = -32768  # SRTM no-data/void sentinel
 DEFAULT_RESOLUTION_M = 7.5
 DEFAULT_MARGIN_M = 500.0  # margin around the road bbox
-DEFAULT_CORRIDOR_M = 30.0   # carving corridor half-width around centerline
-DEFAULT_INNER_M = 12.0      # full carve within this distance
+DEFAULT_CORRIDOR_M = 50.0   # carving corridor half-width around centerline
+DEFAULT_INNER_M = 18.0      # full carve (terrain snapped to road) within this distance
 DEFAULT_OFFSET_M = 0.05     # terrain sits this much below road inside corridor
 LAT_DEG_M = 111_132.0  # approx meters per degree of latitude
 
@@ -229,6 +229,30 @@ def blend_factor(dist: float, inner_m: float, corridor_m: float) -> float:
     return 1.0 - (3.0 * t * t - 2.0 * t * t * t)
 
 
+def segment_distance_and_height(
+    seg: tuple[tuple[float, float, float], tuple[float, float, float]],
+    x: float,
+    z: float,
+) -> tuple[float, float]:
+    """Return (distance, road elevation) from (x, z) to a centerline segment.
+
+    Distance is the perpendicular distance to the segment, clamped to its
+    endpoints; the elevation is the road elevation linearly interpolated at
+    the closest point.
+    """
+    (x0, z0, e0), (x1, z1, e1) = seg
+    dx = x1 - x0
+    dz = z1 - z0
+    seg_len_sq = dx * dx + dz * dz
+    if seg_len_sq == 0.0:
+        return math.hypot(x - x0, z - z0), e0
+    t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
+    t = max(0.0, min(1.0, t))
+    px = x0 + t * dx
+    pz = z0 + t * dz
+    return math.hypot(x - px, z - pz), e0 + t * (e1 - e0)
+
+
 def nearest_segment(
     x: float, z: float, segments: list[tuple[tuple[float, float, float], tuple[float, float, float]]]
 ) -> tuple[float, int]:
@@ -239,29 +263,30 @@ def nearest_segment(
     """
     best_dist = math.inf
     best_idx = 0
-    for i, ((x0, z0, _e0), (x1, z1, _e1)) in enumerate(segments):
-        dx = x1 - x0
-        dz = z1 - z0
-        seg_len_sq = dx * dx + dz * dz
-        if seg_len_sq == 0.0:
-            d = math.hypot(x - x0, z - z0)
-        else:
-            t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
-            t = max(0.0, min(1.0, t))
-            px = x0 + t * dx
-            pz = z0 + t * dz
-            d = math.hypot(x - px, z - pz)
+    for i, seg in enumerate(segments):
+        d, _ = segment_distance_and_height(seg, x, z)
         if d < best_dist:
             best_dist = d
             best_idx = i
     return best_dist, best_idx
 
 
+def segment_height_at(
+    candidates: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
+    idx: int,
+    x: float,
+    z: float,
+) -> float:
+    """Road elevation at the closest point on candidates[idx] to (x, z)."""
+    _, elev = segment_distance_and_height(candidates[idx], x, z)
+    return elev
+
+
 def carve_vertex(
     terrain_elev: float,
     x: float,
     z: float,
-    segments: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
+    candidates: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
     inner_m: float,
     corridor_m: float,
     offset_m: float,
@@ -270,23 +295,22 @@ def carve_vertex(
 
     Blends terrain elevation toward (road elevation - offset_m) using the
     blend factor based on distance to the nearest centerline segment.
-    Returns the new elevation.
+    Inside the snap band (distance <= inner_m) the target is the highest
+    nearby road elevation, so a stacked hairpin leg cannot leave another
+    road leg floating above the terrain. Returns the new elevation.
     """
-    dist, seg_idx = nearest_segment(x, z, segments)
+    dist, seg_idx = nearest_segment(x, z, candidates)
     b = blend_factor(dist, inner_m, corridor_m)
     if b <= 0.0:
         return terrain_elev
-    (x0, z0, e0), (x1, z1, e1) = segments[seg_idx]
-    # Interpolate road elevation along the segment at the closest point.
-    dx = x1 - x0
-    dz = z1 - z0
-    seg_len_sq = dx * dx + dz * dz
-    if seg_len_sq == 0.0:
-        road_elev = e0
-    else:
-        t = ((x - x0) * dx + (z - z0) * dz) / seg_len_sq
-        t = max(0.0, min(1.0, t))
-        road_elev = e0 + t * (e1 - e0)
+    road_elev = segment_height_at(candidates, seg_idx, x, z)
+    if dist <= inner_m:
+        best = road_elev
+        for seg in candidates:
+            d2, e2 = segment_distance_and_height(seg, x, z)
+            if d2 <= inner_m and e2 > best:
+                best = e2
+        road_elev = best
     target_elev = road_elev - offset_m
     return terrain_elev * (1.0 - b) + target_elev * b
 
@@ -642,11 +666,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--corridor-m", type=float, default=DEFAULT_CORRIDOR_M,
         help="carving corridor half-width around centerline in meters "
-             "(default: 30.0)",
+             "(default: 50.0)",
     )
     parser.add_argument(
         "--inner-m", type=float, default=DEFAULT_INNER_M,
-        help="full carve distance from centerline in meters (default: 12.0)",
+        help="full carve distance from centerline in meters (default: 18.0)",
     )
     parser.add_argument(
         "--offset-m", type=float, default=DEFAULT_OFFSET_M,

@@ -30,6 +30,7 @@ from build_terrain import (  # noqa: E402
     nearest_segment,
     project_latlon,
     read_hgt,
+    segment_distance_and_height,
     terrain_bbox,
     vertex_normal,
     write_gltf,
@@ -376,7 +377,7 @@ class BlendFactorTests(unittest.TestCase):
 
     def test_at_or_above_corridor_is_none(self):
         self.assertEqual(blend_factor(DEFAULT_CORRIDOR_M, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 0.0)
-        self.assertEqual(blend_factor(40.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 0.0)
+        self.assertEqual(blend_factor(DEFAULT_CORRIDOR_M + 10.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M), 0.0)
 
     def test_mid_falloff_is_partial(self):
         b = blend_factor(21.0, DEFAULT_INNER_M, DEFAULT_CORRIDOR_M)
@@ -435,13 +436,13 @@ class CarveVertexTests(unittest.TestCase):
         self.assertAlmostEqual(new_elev, 49.95)
 
     def test_at_corridor_m_no_change(self):
-        # Point at 30 m from segment (offset in z) -> unchanged (b = 0).
-        new_elev = carve_vertex(100.0, 50.0, 30.0, self.segments,
+        # Point exactly at the corridor edge -> unchanged (b = 0).
+        new_elev = carve_vertex(100.0, 50.0, DEFAULT_CORRIDOR_M, self.segments,
                                 DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
         self.assertAlmostEqual(new_elev, 100.0)
 
     def test_beyond_corridor_no_change(self):
-        new_elev = carve_vertex(100.0, 50.0, 40.0, self.segments,
+        new_elev = carve_vertex(100.0, 50.0, DEFAULT_CORRIDOR_M + 10.0, self.segments,
                                 DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
         self.assertAlmostEqual(new_elev, 100.0)
 
@@ -524,9 +525,11 @@ class ApronCarvingTests(unittest.TestCase):
             segments.append(((x1, z1, elevs[i]), (x2, z2, elevs[i + 1])))
 
         # Walk each segment and sample points across the apron band. With
-        # off=0.0 the apron band carves to the nearest segment's road height
-        # exactly (full blend, no shelf).
-        worst_delta = 0.0
+        # off=0.0 the band carves to (at least) the local road height: at a
+        # stacked hairpin the highest nearby road within the snap band wins,
+        # so no leg floats above the terrain.
+        worst_below = 0.0   # terrain under the local road
+        worst_above = 0.0   # terrain over the highest nearby road
         checked = 0
         for seg_idx, ((x0, z0, e0), (x1, z1, e1)) in enumerate(segments):
             dx = x1 - x0
@@ -557,11 +560,21 @@ class ApronCarvingTests(unittest.TestCase):
                         seg_road = ea + t * (eb - ea)
                     new_elev = carve_vertex(seg_road + 10.0, px, pz, segments,
                                             DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, 0.0)
-                    worst_delta = max(worst_delta, abs(new_elev - seg_road))
+                    # Highest road within the snap band at this point.
+                    best = seg_road
+                    for other in segments:
+                        d2, e2 = segment_distance_and_height(other, px, pz)
+                        if d2 <= DEFAULT_INNER_M and e2 > best:
+                            best = e2
+                    worst_below = max(worst_below, seg_road - new_elev)
+                    worst_above = max(worst_above, new_elev - best)
                     checked += 1
 
         self.assertGreater(checked, 0)
-        self.assertLessEqual(worst_delta, 1e-6)
+        self.assertLessEqual(worst_below, 1e-6,
+                             "terrain dropped below the local road in the apron band")
+        self.assertLessEqual(worst_above, 1e-6,
+                             "terrain rose above the highest nearby road")
 
 
 class RealDataCarvingTests(unittest.TestCase):
@@ -592,10 +605,17 @@ class RealDataCarvingTests(unittest.TestCase):
             road_elev = elevs[i] if i < len(elevs) else 0.0
             new_elev = carve_vertex(road_elev + 10.0, x, z, segments,
                                     DEFAULT_INNER_M, DEFAULT_CORRIDOR_M, DEFAULT_OFFSET_M)
-            delta = new_elev - road_elev
+            # Highest road within the snap band at this point.
+            best = road_elev
+            for other in segments:
+                d2, e2 = segment_distance_and_height(other, x, z)
+                if d2 <= DEFAULT_INNER_M and e2 > best:
+                    best = e2
+            delta = new_elev - best
             worst_delta = max(worst_delta, delta)
 
-        # Terrain should be at most road - 0.05 inside the corridor.
+        # Terrain should be at most the highest nearby road - 0.05 inside the
+        # corridor (road - 0.05 where no stack overlaps).
         self.assertLessEqual(worst_delta, -DEFAULT_OFFSET_M + 1e-6)
 
 

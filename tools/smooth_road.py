@@ -20,7 +20,8 @@ from pathlib import Path
 
 EARTH_RADIUS_M = 6_371_000.0
 DEFAULT_SPACING_M = 5.0      # base station spacing along the spline (meters)
-DEFAULT_ELEV_WINDOW = 5      # centered moving-average window (stations)
+DEFAULT_ELEV_WINDOW_M = 100.0  # elevation smoothing window in meters (density-invariant)
+MAX_VERTICAL_CURVATURE = 0.002  # 1/m; caps crest sharpness at speed (~500 m radius)
 LENGTH_TOLERANCE = 0.02      # smoothed length must stay within 2% of input
 CATMULL_ROM_ALPHA = 0.5      # centripetal parameterization exponent
 CURVATURE_DENSIFY = 30.0     # curvature-based density multiplier scale
@@ -263,31 +264,81 @@ def segment_arc_length(
     return total
 
 
-def smooth_elevations(
-    elevations: list[float], window: int
+def station_arc_lengths(
+    stations: list[tuple[float, float, float]],
 ) -> list[float]:
-    """Centered moving average; endpoints kept exact, edges use shorter window."""
-    if window < 1:
-        window = 1
-    half = window // 2
+    """Cumulative arc length of each station along the centerline (meters)."""
+    lengths = [0.0]
+    for i in range(1, len(stations)):
+        lengths.append(lengths[-1] + math.dist(stations[i - 1], stations[i]))
+    return lengths
+
+
+def smooth_elevations(
+    elevations: list[float], arc_lengths: list[float], window_m: float
+) -> list[float]:
+    """Centered moving average over a meter-based window; endpoints exact.
+
+    The window is density-invariant: every station within half the window,
+    measured along the centerline in meters, contributes equally, so the
+    effective station count scales with local station density instead of
+    with the arbitrary OSM node spacing.
+    """
+    if window_m <= 0:
+        window_m = 1.0
+    half = window_m / 2.0
     n = len(elevations)
     out: list[float] = []
     for i in range(n):
         if i == 0 or i == n - 1:
             out.append(elevations[i])
             continue
-        vals = [
-            elevations[j]
-            for j in range(max(0, i - half), min(n, i + half + 1))
-        ]
+        center = arc_lengths[i]
+        vals = [e for e, s in zip(elevations, arc_lengths) if abs(s - center) <= half]
         out.append(sum(vals) / len(vals))
     return out
+
+
+def limit_vertical_curvature(
+    elevations: list[float], arc_lengths: list[float], max_kappa: float, passes: int = 4
+) -> list[float]:
+    """Cap the vertical curvature |e''| so crests stay drivable at speed.
+
+    Pulls any station whose second derivative exceeds max_kappa (1/m) back
+    toward the linear interpolation of its neighbors. Iterates so the cap
+    propagates along the profile. Endpoints are never moved, so the real
+    route start and end elevations are preserved exactly.
+    """
+    elev = list(elevations)
+    s = arc_lengths
+    n = len(elev)
+    for _ in range(passes):
+        changed = False
+        for i in range(1, n - 1):
+            ds0 = s[i] - s[i - 1]
+            ds1 = s[i + 1] - s[i]
+            if ds0 <= 0.0 or ds1 <= 0.0:
+                continue
+            d2 = (
+                2.0
+                * ((elev[i + 1] - elev[i]) / ds1 - (elev[i] - elev[i - 1]) / ds0)
+                / (ds0 + ds1)
+            )
+            if abs(d2) <= max_kappa:
+                continue
+            scale = max_kappa / abs(d2)
+            target = (elev[i - 1] * ds1 + elev[i + 1] * ds0) / (ds0 + ds1)
+            elev[i] = scale * elev[i] + (1.0 - scale) * target
+            changed = True
+        if not changed:
+            break
+    return elev
 
 
 def smooth_centerline(
     points: list[tuple[float, float, float]],
     spacing_m: float = DEFAULT_SPACING_M,
-    elev_window: int = DEFAULT_ELEV_WINDOW,
+    elev_window_m: float = DEFAULT_ELEV_WINDOW_M,
 ) -> tuple[list[tuple[float, float, float]], list[float]]:
     """Spline-smooth and adaptively resample a centerline.
 
@@ -320,12 +371,15 @@ def smooth_centerline(
         if seg_end > out_params[-1]:
             out_params.append(seg_end)
 
-    # Build stations on the spline.
+    # Build stations on the spline, then smooth and curvature-cap elevations.
     stations: list[tuple[float, float, float]] = [
         catmull_rom(points, t, u) for u in out_params
     ]
     raw_elevations = [p[1] for p in stations]
-    elevations = smooth_elevations(raw_elevations, elev_window)
+    arc_lengths = station_arc_lengths(stations)
+    elevations = smooth_elevations(raw_elevations, arc_lengths, elev_window_m)
+    elevations = limit_vertical_curvature(
+        elevations, arc_lengths, MAX_VERTICAL_CURVATURE)
     stations = [(p[0], e, p[2]) for p, e in zip(stations, elevations)]
     return stations, elevations
 
@@ -403,8 +457,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="base station spacing in meters (default: 5.0)",
     )
     parser.add_argument(
-        "--elev-window", type=int, default=DEFAULT_ELEV_WINDOW,
-        help="elevation moving-average window in stations (default: 5)",
+        "--elev-window-m", type=float, default=DEFAULT_ELEV_WINDOW_M,
+        help="elevation smoothing window in meters along the centerline "
+        "(default: 100.0)",
     )
     return parser.parse_args(argv)
 
@@ -428,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
         points.append(equirectangular_project(lat, lon, elev, lat0, lon0))
 
     stations, elevations = smooth_centerline(
-        points, args.spacing_m, args.elev_window)
+        points, args.spacing_m, args.elev_window_m)
 
     # Convert stations back to (lon, lat).
     out_coords: list[tuple[float, float]] = []
@@ -455,6 +510,8 @@ def main(argv: list[str] | None = None) -> int:
           f"({rel * 100.0:+.2f} %)")
     if valid_elevs:
         print(f"elevation: {min(valid_elevs):.1f} m to {max(valid_elevs):.1f} m")
+    print(f"elevation window: {args.elev_window_m:.0f} m")
+    print(f"max vertical curvature: {MAX_VERTICAL_CURVATURE:.4f} 1/m")
     if rel > LENGTH_TOLERANCE:
         print(f"warning: smoothed length deviates >2% from input length "
               f"({rel * 100.0:.2f} %)", file=sys.stderr)
