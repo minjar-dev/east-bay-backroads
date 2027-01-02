@@ -145,6 +145,7 @@ func open(active_id: String, last_light: bool, launch: bool) -> void:
 	locked_axis = -1
 	preview.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	show()
+	get_viewport().disable_3d = true
 	get_tree().paused = true
 	_choose(Catalog.ORDER.find(active_id))
 
@@ -174,6 +175,7 @@ func _choose(next: int) -> void:
 func _dismiss() -> void:
 	hide()
 	preview.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	get_viewport().disable_3d = false
 	get_tree().paused = false
 
 func _confirm() -> void:

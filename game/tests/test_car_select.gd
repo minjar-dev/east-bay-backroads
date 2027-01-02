@@ -39,7 +39,8 @@ func run() -> void:
 	await process_frame
 	var menu = world.car_select
 	var stock := world.get_node("car") as Chassis
-	check(paused and menu.visible, "Launch must open the selector and pause the drive")
+	check(paused and menu.visible and root.disable_3d,
+			"Launch must open the selector and suspend the driving scene")
 	check(stock.mass == 1325.0 and stock.peak_mu == 1.10 and stock.downforce_n_per_mps2 == 1.10,
 		"The stock GT Coupe chassis must retain its baseline tuning")
 	check(CarCatalog.SPECS.size() == 9, "Expected nine archetypes")
@@ -55,7 +56,8 @@ func run() -> void:
 	check(menu.selected_id() == "rally-sedan", "Controller should move the selection")
 	await press(button(JOY_BUTTON_A))
 	var rally := world.get_node("car") as Chassis
-	check(not paused and not menu.visible and rally.car_id == "rally-sedan", "Controller confirm")
+	check(not paused and not menu.visible and not root.disable_3d
+			and rally.car_id == "rally-sedan", "Controller confirm")
 	check(rally.mass == 1500 and rally.powertrain.front_share > 0, "Apply rally physics")
 	await press(key(KEY_C))
 	await press(key(KEY_C))
